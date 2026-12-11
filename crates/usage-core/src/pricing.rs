@@ -136,6 +136,8 @@ struct Asset {
     ultrafast_promotion: Option<UltrafastPromotion>,
     #[serde(default)]
     batch_flex: BTreeMap<String, f64>,
+    #[serde(default)]
+    batch_only: BTreeMap<String, f64>,
     aliases: BTreeMap<String, String>,
     families: Vec<FamilyAsset>,
 }
@@ -174,6 +176,7 @@ pub struct PriceSchedule {
     ultrafast: BTreeMap<String, f64>,
     ultrafast_promotion: Option<UltrafastPromotion>,
     batch_flex: BTreeMap<String, f64>,
+    batch_only: BTreeMap<String, f64>,
     aliases: BTreeMap<String, String>,
 }
 fn schedules(rows: Vec<(Option<String>, Rates)>) -> Result<Vec<Schedule>, Error> {
@@ -279,6 +282,7 @@ impl PriceSchedule {
             ultrafast: asset.ultrafast,
             ultrafast_promotion: asset.ultrafast_promotion,
             batch_flex: asset.batch_flex,
+            batch_only: asset.batch_only,
             aliases: asset.aliases,
         })
     }
@@ -380,7 +384,14 @@ impl PriceSchedule {
                     list_multiplier
                 }
             }
-            "batch" | "flex" => self.batch_flex.get(canonical).copied().unwrap_or(1.),
+            "batch" => self
+                .batch_only
+                .get(canonical)
+                .or_else(|| self.batch_flex.get(canonical))
+                .copied()
+                .unwrap_or(1.),
+            "flex" if self.batch_only.contains_key(canonical) => return None,
+            "flex" => self.batch_flex.get(canonical).copied().unwrap_or(1.),
             _ => 1., // Freeze legacy non-fast-tier behavior before any policy change.
         };
         Some(PriceEntry {
@@ -660,6 +671,45 @@ mod tests {
             .unwrap();
         assert_eq!(older.cost_multiplier, 6.);
         assert_eq!(older.effective_until, None);
+    }
+
+    #[test]
+    fn gpt_6_3_astra_pricing_respects_launch_context_and_supported_tiers() {
+        let schedule = PriceSchedule::bundled();
+        let launch = "2026-12-11T00:00:00Z";
+        let model = "openai/gpt-6.3-astra-2026-12-11";
+        let quote = |tokens, tier| schedule.quote(model, Some(launch), Some(tokens), tier);
+        assert!(
+            schedule
+                .quote(model, Some("2026-12-10T23:59:59Z"), None, "default")
+                .is_none()
+        );
+        for (tokens, context, input, cached_input, output, write) in [
+            (272_000, "short", 8., 0.4, 40., 10.),
+            (272_001, "long", 16., 0.8, 60., 20.),
+        ] {
+            let standard = quote(tokens, "default").unwrap();
+            assert_eq!(standard.model, "gpt-6.3-astra");
+            assert_eq!(standard.effective_at.as_deref(), Some(launch));
+            assert_eq!(standard.context_tier.as_deref(), Some(context));
+            assert_eq!(
+                standard.prices,
+                Prices {
+                    input,
+                    cached_input,
+                    output,
+                    cache_write_input: Some(write),
+                }
+            );
+            for (tier, multiplier) in [("fast", 2.), ("priority", 2.), ("batch", 0.5)] {
+                assert_eq!(
+                    quote(tokens, tier).unwrap().prices,
+                    standard.prices.scaled(multiplier)
+                );
+            }
+            assert!(quote(tokens, "ultrafast").is_none());
+            assert!(quote(tokens, "flex").is_none());
+        }
     }
 
     #[test]
