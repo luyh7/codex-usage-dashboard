@@ -24,8 +24,10 @@ func tiers(home string) map[string][]tierChange {
 	if _, err := os.Stat(path); err != nil {
 		return nil
 	}
-	u := url.URL{Scheme: "file", Path: filepath.ToSlash(path), RawQuery: "mode=ro&_pragma=busy_timeout(75)"}
-	db, err := sql.Open("sqlite3", u.String())
+	// SQLite decodes the filename after parsing the authority. Preserve the
+	// native path so a Windows drive or UNC share cannot become a URI host.
+	dsn := "file:" + url.PathEscape(path) + "?mode=ro&_pragma=busy_timeout(75)"
+	db, err := sql.Open("sqlite3", dsn)
 	if err != nil {
 		return nil
 	}

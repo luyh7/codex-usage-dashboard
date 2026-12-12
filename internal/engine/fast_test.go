@@ -172,7 +172,7 @@ func TestInspectionMatchesCompleteDetail(t *testing.T) {
 }
 
 func TestTierCacheTracksWALAndDeletion(t *testing.T) {
-	home := t.TempDir()
+	home := filepath.Join(t.TempDir(), "Codex #1 %2F 测试")
 	a := testEngine(t, t.TempDir(), home)
 	writeLog(t, home, "s", logHeader("s")+token(1, "gpt-5", firstAt), false)
 	dbPath := filepath.Join(home, "logs_2.sqlite")
