@@ -1,0 +1,48 @@
+{
+  "previous": {
+    "build_id": "4263bb22851032a165a5bc7a4860621753f12c27984968be92b49196d012b649",
+    "releaseBytes": 24896594,
+    "releaseSeconds": 25.201,
+    "warmReleaseSeconds": 1.317,
+    "buildKiB": {
+      "modules": 372340,
+      "buildCache": 576024,
+      "binary": 24316,
+      "embeddedWasm": 4384,
+      "loader": 20
+    },
+    "totalKiB": 977084,
+    "warmBuildKiB": {
+      "modules": 372340,
+      "buildCache": 576024,
+      "binary": 24316,
+      "embeddedWasm": 5124,
+      "loader": 20
+    },
+    "warmTotalKiB": 977824,
+    "wasmGzipBytes": 4486683
+  },
+  "mygo": {
+    "build_id": "8cd66742b0629cea58fa231a41781c2700c4edf3d015246307f2896d1791c205",
+    "releaseBytes": 24966082,
+    "releaseSeconds": 24.633,
+    "warmReleaseSeconds": 1.399,
+    "buildKiB": {
+      "modules": 372340,
+      "buildCache": 576496,
+      "binary": 24384,
+      "embeddedWasm": 5124,
+      "loader": 20
+    },
+    "totalKiB": 978364,
+    "warmBuildKiB": {
+      "modules": 372340,
+      "buildCache": 576496,
+      "binary": 24384,
+      "embeddedWasm": 5124,
+      "loader": 20
+    },
+    "warmTotalKiB": 978364,
+    "wasmGzipBytes": 4490413
+  }
+}

@@ -5,24 +5,19 @@ description: Open the local Codex Usage Dashboard for per-conversation usage and
 
 Resolve paths relative to this SKILL.md, regardless of the user's project directory.
 
-1. From this skill directory, run `node scripts/install_runtime.mjs --ensure`.
-   This verifies the installed binary against `native.json` and its manifest,
-   downloading the matching release when missing, outdated or still using the
-   classic interface. Run this check after skill updates too; an existing executable
-   alone does not prove it matches the skill. Node 18+ is required for this check;
-   a download also requires internet access. On failure, report the installer error
-   and the source-build instructions in the repository README; do not launch an old
-   runtime or claim the dashboard started.
-2. Run the verified native executable printed by the check:
-   `runtime/codex-usage-dashboard` on Linux/macOS, or
-   `runtime/codex-usage-dashboard.exe` on Windows. Its default action starts or
-   reuses the Rust service on port 8765 and opens the dashboard at
-   `http://127.0.0.1:8765/`.
-3. Return the URL printed by the successful launcher. If browser opening is
-   unavailable, give the user that link. An occupied, unmanaged port is an error;
-   leave its process running and report the launcher's explanation.
+1. Run `node scripts/install_runtime.mjs --ensure` in this skill directory.
+   It verifies the native executable against the manifest and version.
+   Installation needs Node 18+ and a matching release or local manifest.
+   If verification fails, report the error and the source build instructions
+   in the repository README. Do not launch an unverified executable.
+2. Run the verified path with `--open --port 0` in a persistent process.
+   Use `--serve --port 0` for a headless launch. The process serves the
+   dashboard until it is stopped. If this conversation already started a
+   matching dashboard, verify its build ID and log sources before reuse.
+3. Return the loopback URL printed by the running executable. Check
+   `/api/health` against `--build-info`. Stop only a process started for this
+   user when explicitly asked. Leave unrelated services running.
 
-Use `--no-browser` for a requested headless launch, `--stop` for an explicit stop,
-and `--export-snapshot PATH` for a requested local-device snapshot export. Paths
-containing spaces must remain one argument. Direct native launches require no
-Python, Node or Rust toolchain.
+For a requested snapshot, use `--export-snapshot PATH` with a new .json.gz
+file and add `--redact` for a sharing export. Keep paths with spaces in one
+argument. Opening the native executable without flags starts the desktop app.

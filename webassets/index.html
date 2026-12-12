@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="{{.Language}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Codex Usage Dashboard</title>
+  <link rel="preload" href="/app.wasm" as="fetch" crossorigin>
+  <style>
+    *{box-sizing:border-box}
+    html,body,#mygo{margin:0;width:100%;height:100%;overflow:hidden;background:#f6fafc}
+    #loading{position:fixed;z-index:10;inset:0;padding:26px 23px 0 100px;background:#f6fafc;color:#16263f;font:14px system-ui}
+    aside{position:absolute;inset:0 auto 0 0;width:72px;text-align:center;padding-top:26px;background:#fbfdfe;border-right:1px solid #e3ecf4}
+    header,article{display:flex;align-items:center;gap:18px}
+    header{height:50px;margin-bottom:16px;color:#617593}
+    header img{width:118px;height:50px}
+    section{display:grid;grid-template-columns:1.9fr 1fr .98fr 1.03fr;gap:14px}
+    section div,main{border:1px solid #e3ecf4;background:white;border-radius:16px;padding:22px}
+    section div{height:clamp(144px,20vh,192px);min-width:0;padding:20px 24px;font-weight:500;font-size:15px;overflow:hidden}
+    section b{display:block;margin-top:14px;font-size:36px;letter-spacing:-.04em;color:#082e34}
+    section div:first-child{font-size:17px;font-weight:700;color:#063d31;border-color:transparent;background:linear-gradient(110deg,#f0fbf6,#e7f8f0)}
+    section div:first-child b{font-size:min(4.7vw,72px);color:#004b39;font-weight:800}
+    /* MyGo continues these transitions at the preview's current time. */
+    @media (prefers-reduced-motion:no-preference){
+      section div{animation:metric-in 230ms cubic-bezier(.215,.61,.355,1) both}
+      section div:first-child{animation:cost-in 400ms ease both}
+      section div:nth-child(3){animation-delay:25ms}
+      section div:nth-child(4){animation-delay:50ms}
+    }
+    @keyframes metric-in{from{opacity:0;transform:translateX(-12px)}to{opacity:1;transform:none}}
+    @keyframes cost-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+    main{margin-top:20px;width:calc((100% - 14px) * .5274)}article{height:62px;border-bottom:1px solid #e9f0f7}
+    article b{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+    article strong{color:#035746;min-width:72px;text-align:right}
+    @media(max-width:1400px){
+      #loading{padding:22px 20px 0 92px}
+      section div{padding-inline:18px}
+      section b{font-size:32px}
+      section div:first-child b{font-size:min(4.7vw,62px)}
+    }
+    @media(max-height:739px) and (min-width:1101px){
+      section div{padding-block:14px}
+      section div:not(:first-child) b{margin-top:8px}
+    }
+    @media(max-width:1100px){
+      section{grid-template-columns:1.4fr 1fr;gap:10px}
+      section div,section div:first-child{height:108px;padding-block:12px;font-size:12px}
+      section b{margin-top:7px;font-size:28px}
+      section div:first-child b{font-size:44px}
+      main{width:auto}
+    }
+    @media(max-width:1000px){
+      header{height:102px;flex-direction:column;align-items:flex-start}
+    }
+    @media(max-width:760px){
+      #loading{padding:65px 12px 0}
+      aside{position:absolute;inset:0 0 auto;width:auto;height:53px;padding:10px 16px;text-align:left;border:0;border-bottom:1px solid #e3ecf4}
+      aside img{width:32px;height:32px}
+      header{height:138px;margin-bottom:12px}
+      header img{width:99px;height:42px}
+      section{gap:8px}
+      section div,section div:first-child{height:94px;padding:11px 13px}
+      section b{font-size:26px}
+      section div:first-child b{font-size:min(8.7vw,34px)}
+      main{margin-top:12px;padding:10px}
+    }
+    @media(max-height:649px){
+      #loading{padding-top:10px}
+      header{margin-bottom:12px}
+      main{margin-top:10px}
+    }
+    @media(max-height:649px) and (max-width:760px){#loading{padding-top:63px}}
+  </style>
+  <script defer src="/wasm_exec.js"></script>
+  <script defer src="/boot.js"></script>
+</head>
+<body>
+  <div id="loading">
+    <aside><img src="/mark.svg" width="40" height="40" alt=""></aside>
+    <header>
+      <img src="/wordmark.svg" alt="Codex Usage Dashboard">
+      <span role="status">{{.Loading}}</span></header>
+    <!--preview-->
+  </div>
+  <div id="mygo"></div>
+</body>
+</html>

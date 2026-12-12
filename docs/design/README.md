@@ -1,6 +1,6 @@
 # 界面设计稿
 
-每个已采用的主题有独立目录。目前只有 **[Clear Mint / A · 清透薄荷](clear-mint/README.md)**，对应 Svelte 界面。
+每个已采用的主题有独立目录。目前只有 **[Clear Mint / A · 清透薄荷](clear-mint/README.md)**，对应 MyGo 界面。
 
 主题目录保存有效设计稿与视觉原则，生成提示词和历史决策按需查阅。交互要求统一放在 [UI 契约](../development/ui-contract.md)。新增主题应先有经过选择的设计稿，再实现配色与交互。目前不提供深色主题或跟随系统切换。
 

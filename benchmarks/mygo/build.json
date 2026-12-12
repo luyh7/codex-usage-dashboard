@@ -1,0 +1,47 @@
+{
+  "baseline": "a7f422d60eea11a432a173ae4dd4b44666258b2e",
+  "legacy": {
+    "node": "24.24.0",
+    "cargo": "1.99.0",
+    "debugKiB": {
+      "desktop/target": 2752588,
+      "desktop/binaries": 45940,
+      "target": 1091824,
+      "web/node_modules": 70244,
+      "web/dist": 4740
+    },
+    "releaseKiB": {
+      "target": 483392,
+      "desktop/target": 1322920,
+      "desktop/binaries": 17648,
+      "web/node_modules": 70244,
+      "web/dist": 4740
+    },
+    "releaseBytes": [
+      21269232,
+      18070864
+    ],
+    "installWebStandaloneReleaseDebugSeconds": [
+      1.14,
+      1.9,
+      51.89,
+      83.48
+    ],
+    "releaseWithoutWebSeconds": 134.04,
+    "warmReleaseSeconds": 36.51
+  },
+  "mygo": {
+    "go": "1.27.3",
+    "mygo": "1.0.0-beta.11",
+    "buildKiB": {
+      "output/final-cache": 576020,
+      "output/final-bin": 24316,
+      "output/final-modules": 372340,
+      "webassets/app.wasm.gz": 5124,
+      "webassets/wasm_exec.js": 20
+    },
+    "releaseBytes": 24896594,
+    "releaseSeconds": 27.77,
+    "warmReleaseSeconds": 1.48
+  }
+}

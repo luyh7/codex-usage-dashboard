@@ -1,175 +1,248 @@
 #!/usr/bin/env node
-// Fresh installation and native lifecycle in an isolated configuration, without interpreters.
+// Use the same isolated installation test for a local candidate and a published release.
 import assert from 'node:assert/strict';
-import {execFileSync,spawn} from 'node:child_process';
-import {mkdtemp,mkdir,readFile,writeFile,rm,copyFile,readdir,chmod,realpath,symlink} from 'node:fs/promises';
-import http from 'node:http';
-import net from 'node:net';
+import { execFileSync, spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { createHash } from 'node:crypto';
+import { mkdtemp, mkdir, readFile, writeFile, rm, realpath } from 'node:fs/promises';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { createInterface } from 'node:readline';
 import path from 'node:path';
-import os from 'node:os';
-import {gunzipSync} from 'node:zlib';
-import {fileURLToPath,pathToFileURL} from 'node:url';
-import {binaryName,platformKey} from '../skills/codex-usage-dashboard/scripts/install_runtime.mjs';
-import {runtimeDir,cacheDir} from './runtime-paths.mjs';
-const root=path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-let base;
-const occupied=(port=Number(new URL(base).port))=>new Promise(resolve=>{const socket=net.connect(port,'127.0.0.1');socket.once('connect',()=>{socket.destroy();resolve(true)});socket.once('error',()=>resolve(false))});
-const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-const until=async test=>{const end=Date.now()+60000;while(!await test()){if(Date.now()>end)throw Error('Timed out');await sleep(50)}};
-assert(!process.argv.includes('--replace-worktree'),'This verifier never replaces another worktree service');
-assert(!await occupied(8765),'Legacy launcher compatibility requires a free 8765; use an isolated runner/network namespace. Existing listeners were left running.');
-const tmp=await realpath(await mkdtemp(path.join(os.tmpdir(),'native-only-')));
-const codex=path.join(tmp,'codex');await mkdir(path.join(codex,'sessions'),{recursive:true});
-const config=path.join(tmp,'config');
-const runtimeState=runtimeDir(config);
-const emptyPath=path.join(tmp,'no-interpreters');await mkdir(emptyPath);
-const env={...process.env,PATH:emptyPath,CODEX_HOME:codex,COUSASH_CONFIG_DIR:config,TZ:'UTC'};
-const skill=path.join(codex,'skills/codex-usage-dashboard');
-const runtime=path.join(skill,'runtime');
-const binary=path.join(runtime,binaryName());
-const install=path.join(root,'bin/install.js');
-const manifestPath=path.join(root,'dist/release/manifest.json');
-const manifest=JSON.parse(await readFile(manifestPath,'utf8'));
-const entry=manifest.platforms[platformKey()];
-const run=(exe,args=[],ok=true)=>{
- try{return execFileSync(exe,args,{env,cwd:tmp,encoding:'utf8',timeout:70000,windowsHide:true})}
- catch(e){if(ok)throw Error(`${e.message}\n${e.stdout||''}\n${e.stderr||''}`);return null}
-};
-const installArgs=[install,'--runtime-manifest',manifestPath,'--offline'];
-const launchArgs=['--no-browser','--codex-home',codex,'--no-auto-windows','--timezone','UTC'];
-// Synchronous launcher calls can close a server before Node processes pooled
-// socket EOF events. Probe each new process using a fresh, unpooled connection.
-const health=async()=>{
- base='http://'+JSON.parse(await readFile(path.join(runtimeState,'instance.json'),'utf8')).address;
- return new Promise((resolve,reject)=>{
- const request=http.get(base+'/api/health',{agent:false},response=>{
-  let body='';response.setEncoding('utf8');response.on('data',chunk=>body+=chunk);
-  response.on('error',reject);response.on('end',()=>{try{assert.equal(response.statusCode,200);resolve(JSON.parse(body))}catch(error){reject(error)}});
- });
- request.on('error',reject);request.setTimeout(5000,()=>request.destroy(Error('Health probe timed out')));
- });
-};
-const checks=[];
-try {
- assert.equal(run(process.execPath,[install,'--offline'],false),null);checks.push('missing offline artifact fails without fallback');
- const rows=[{type:'session_meta',payload:{id:'native-only-fixture',model:'gpt-5',cwd:path.join(tmp,'project')}},{timestamp:'2026-10-01T00:00:00Z',type:'event_msg',payload:{type:'token_count',info:{total_token_usage:{input_tokens:10,output_tokens:2,total_tokens:12}}}}];
- await writeFile(path.join(codex,'sessions/rollout-native.jsonl'),rows.map(r=>JSON.stringify(r)).join('\n')+'\n');
- // A manual download must work with its original asset filename and no skill.
- const direct=path.join(tmp,entry.file);
- await copyFile(path.join(root,'dist/release',entry.file),direct);await chmod(direct,0o755);
- run(direct,launchArgs);await until(async()=> (await health()).index.phase==='ready');
- assert.equal((await health()).build_id,entry.build_id);
- assert.equal(JSON.parse(run(direct,['--once','--json','--codex-home',codex,'--no-auto-windows'])).summary.usage.total_tokens,12);
- run(direct,['--stop']);assert(!await occupied());
- checks.push('direct release download starts, reads logs and stops without a skill or interpreters');
- run(process.execPath,installArgs);assert.equal((await readFile(path.join(skill,'SKILL.md'),'utf8')).includes('native executable'),true);
- assert.deepEqual(await readFile(binary),await readFile(direct));
- assert(!(await readdir(path.join(skill,'scripts'))).some(name=>name.endsWith('.py')));checks.push('fresh offline skill install uses exactly the same executable as the direct download');
- run(binary,launchArgs);await until(async()=> (await health()).index.phase==='ready');
- let h=await health();assert.equal(h.build_id,entry.build_id);assert.equal(h.implementation,'rust');assert.equal(h.ui,'svelte');
- const page=await(await fetch(base,{headers:{Connection:'close'}})).text();
- assert.equal(page,await readFile(path.join(root,'web/dist/index.html'),'utf8'));
- assert.equal(await(await fetch(base+'/index.html')).text(),page);
- for(const asset of [...page.matchAll(/(?:src|href)="(\/assets\/[^\"]+)"/g)])assert.equal((await fetch(base+asset[1])).status,200);
- assert.equal((await fetch(base+'/legacy')).status,404);
- for(const route of ['/api/sessions','/api/session','/snapshot-export.js'])assert.equal((await fetch(base+route)).status,404);
- for(const old of ['/svelte','/svelte/']) {
-   const redirected=await fetch(base+old+'?page=settings&timezone=Asia%2FShanghai',{redirect:'manual'});
-   assert.equal(redirected.status,308);assert.equal(redirected.headers.get('location'),'/?page=settings&timezone=Asia%2FShanghai');
- }
- checks.push('root and index serve current UI and assets; classic routes removed; old bookmarks redirect');
- const ensure=path.join(skill,'scripts/install_runtime.mjs');
- assert.equal(run(process.execPath,[ensure,'--ensure']).trim(),binary);
- assert.equal((await health()).pid,h.pid);checks.push('skill readiness check reuses matching runtime offline');
- const skillAlias=path.join(tmp,'linked-skill');
- await symlink(skill,skillAlias,process.platform==='win32'?'junction':'dir');
- assert.equal(run(process.execPath,[path.join(skillAlias,'scripts/install_runtime.mjs'),'--ensure']).trim(),binary);
- assert.equal((await health()).pid,h.pid);checks.push('skill invoked through a symlink resolves and verifies its runtime');
- const pid=h.pid;run(binary,launchArgs);assert.equal((await health()).pid,pid);checks.push('same build and source scope reuse');
- // Two concurrent invocations must still resolve to one server.
- await Promise.all([1,2].map(()=>new Promise((resolve,reject)=>{const p=spawn(binary,launchArgs,{env,cwd:tmp,stdio:'ignore'});p.on('error',reject);p.on('exit',code=>code===0?resolve():reject(Error(`launcher exit ${code}`)))})));
- assert.equal((await health()).pid,pid);checks.push('concurrent launches serialize');
- const once=JSON.parse(run(binary,['--once','--json','--codex-home',codex,'--no-auto-windows']));assert.equal(once.summary.usage.total_tokens,12);
- run(binary,['--export-snapshot','relative-export.json','--codex-home',codex,'--no-auto-windows']);
- const exported=JSON.parse(await readFile(path.join(tmp,'relative-export.json'),'utf8'));assert.equal(exported.version,1);assert.equal(exported.snapshot.summary.usage.total_tokens,12);assert.equal((await health()).pid,pid);checks.push('standalone export and once coexist with server without Python');
- run(binary,['--export-snapshot','--codex-home',codex,'--no-auto-windows']);
- const gzipPath=(await readdir(tmp)).find(name=>/^cud-.*\.json\.gz$/.test(name));assert(gzipPath);
- const compressedExport=JSON.parse(gunzipSync(await readFile(path.join(tmp,gzipPath))).toString('utf8'));
- assert.equal(compressedExport.snapshot.summary.usage.total_tokens,12);assert.deepEqual(compressedExport.snapshot.details_by_uid,exported.snapshot.details_by_uid);
- const download=await fetch(base+'/api/export.json.gz');assert.equal(download.headers.get('content-type'),'application/gzip');assert(download.headers.get('content-disposition').includes('.json.gz'));
- const httpExport=JSON.parse(gunzipSync(Buffer.from(await download.arrayBuffer())).toString('utf8'));assert.deepEqual(httpExport.snapshot.details_by_uid,exported.snapshot.details_by_uid);checks.push('default CLI and HTTP gzip exports retain complete session details');
- const bad=path.join(tmp,'bad');await mkdir(bad);const badManifest=structuredClone(manifest);badManifest.platforms[platformKey()].sha256='0'.repeat(64);
- await writeFile(path.join(bad,'manifest.json'),JSON.stringify(badManifest));await copyFile(path.join(root,'dist/release',entry.file),path.join(bad,entry.file));
- const before=await readFile(path.join(runtime,'manifest.json'),'utf8');
- assert.equal(run(process.execPath,[install,'--runtime-manifest',path.join(bad,'manifest.json'),'--offline'],false),null);
- assert.equal(await readFile(path.join(runtime,'manifest.json'),'utf8'),before);assert.equal((await health()).pid,pid);checks.push('checksum failure preserves install and running process');
- // An upgrade preserves obsolete files that may contain user changes.
- await writeFile(path.join(skill,'scripts/open_dashboard.py'),'obsolete');await mkdir(path.join(config,'remotes'),{recursive:true});await writeFile(path.join(config,'remotes/preserve.txt'),'sentinel');
- run(process.execPath,[...installArgs,'--force']);assert.equal(await readFile(path.join(skill,'scripts/open_dashboard.py'),'utf8'),'obsolete');assert.equal(await readFile(path.join(config,'remotes/preserve.txt'),'utf8'),'sentinel');checks.push('upgrade preserves obsolete files and external user data');
- // Skills CLI updates can leave a previous runtime behind. Mock release transport
- // only; exercise the real ensure, verification, replacement and cleanup paths.
- run(binary,launchArgs);
- const stale=structuredClone(manifest);stale.version='0.2.0';
- await writeFile(path.join(runtime,'manifest.json'),JSON.stringify(stale));
- await writeFile(path.join(skill,'scripts/open_dashboard.py'),'obsolete');
- const transport=path.join(tmp,'release-transport.mjs');
- await writeFile(transport,`import {readFile} from 'node:fs/promises';\nconst manifest=${JSON.stringify(manifest)};\nconst artifact=${JSON.stringify(path.join(root,'dist/release',entry.file))};\nglobalThis.fetch=async url=>{if(!String(url).includes('/v'+manifest.version+'/'))throw Error('Wrong release requested');return {ok:true,url:String(url),body:[String(url).endsWith('/manifest.json')?Buffer.from(JSON.stringify(manifest)):await readFile(artifact)]}};\n`);
- const skillOnly=path.join(tmp,'skill-only');await mkdir(path.join(skillOnly,'scripts'),{recursive:true});
- for(const file of ['SKILL.md','native.json','scripts/install_runtime.mjs'])await copyFile(path.join(root,'skills/codex-usage-dashboard',file),path.join(skillOnly,file));
- const freshBinary=path.join(skillOnly,'runtime',binaryName());
- assert.equal(run(process.execPath,['--import',pathToFileURL(transport).href,path.join(skillOnly,'scripts/install_runtime.mjs'),'--ensure']).trim(),freshBinary);
- assert.deepEqual(await readFile(freshBinary),await readFile(direct));
- checks.push('fresh skill-only installation downloads and verifies the same release executable (mock HTTPS transport)');
- assert.equal(run(process.execPath,['--import',pathToFileURL(transport).href,ensure,'--ensure']).trim(),binary);
- assert.equal(JSON.parse(await readFile(path.join(runtime,'manifest.json'),'utf8')).version,manifest.version);
- assert.equal(await readFile(path.join(skill,'scripts/open_dashboard.py'),'utf8'),'obsolete');
- run(binary,launchArgs);assert.equal((await health()).ui,'svelte');
- checks.push('skills CLI update replaces stale runtime with the skill release and preserves obsolete files');
- run(process.execPath,installArgs);run(binary,launchArgs);run(process.execPath,[path.join(skill,'scripts/install_runtime.mjs'),'--rollback']);run(binary,launchArgs);checks.push('verified native-only rollback');
- // A conflicting source request must preserve the live owner until explicit stop.
- const oldPid=(await health()).pid;const empty=path.join(tmp,'empty');await mkdir(empty);
- assert.equal(run(binary,['--no-browser','--codex-home',empty,'--no-auto-windows'],false),null);assert.equal((await health()).pid,oldPid);
- run(binary,['--stop']);run(binary,['--no-browser','--codex-home',empty,'--no-auto-windows']);assert.notEqual((await health()).pid,oldPid);assert.deepEqual((await health()).codex_homes,[process.platform==='win32'?path.toNamespacedPath(empty):empty]);checks.push('source conflict preserves owner; explicit stop permits source change');
- if(process.platform==='win32') {
-  run(binary,['--stop']);
-  const powershell=path.join(process.env.SystemRoot,'System32/WindowsPowerShell/v1.0/powershell.exe');
-  const holder=spawn(powershell,['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',path.join(root,'tools/fixtures/windows_port_hold.ps1')],{env,stdio:['pipe','pipe','pipe'],windowsHide:true});
-  let output='',errors='';holder.stdout.on('data',data=>output+=data);holder.stderr.on('data',data=>errors+=data);
-  const holderDone=new Promise((resolve,reject)=>{holder.once('error',reject);holder.once('exit',code=>code===0?resolve():reject(Error(`Port holder failed: ${errors}`)))});
-  holderDone.catch(()=>{});
+import { fileURLToPath } from 'node:url';
+import { platformKey, binaryName } from '../skills/codex-usage-dashboard/scripts/install_runtime.mjs';
+import { checkRelease, platforms } from './check_release.mjs';
+import { nativeAssetName, desktopAssetName } from './release-names.mjs';
+
+const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const { version, repository } = await checkRelease(process.env.RELEASE_TAG);
+const key = platformKey();
+const published = process.argv.includes('--published');
+const release = `https://github.com/${repository}/releases/download/v${version}/`;
+const local = path.resolve(process.env.RELEASE_DIR || path.join(root, 'dist/release'));
+const sha = (data) => createHash('sha256').update(data).digest('hex');
+async function asset(name) {
+  if (!published) return readFile(path.join(local, name));
+  const r = await fetch(release + name, { signal: AbortSignal.timeout(120000) });
+  assert.equal(r.status, 200, 'Missing release asset ' + name);
+  return Buffer.from(await r.arrayBuffer());
+}
+const manifestBytes = await asset('manifest.json');
+const manifest = JSON.parse(manifestBytes);
+assert.equal(manifest.version, version);
+assert.equal(manifest.protocol_version, 1);
+assert.equal(manifest.ui, 'mygo');
+const sums = (await asset('SHA256SUMS')).toString().split(/\r?\n/);
+if (published) {
+  assert.deepEqual(Object.keys(manifest.platforms).sort(), [...platforms].sort());
+  assert(sums.includes(sha(manifestBytes) + '  manifest.json'));
+}
+const entry = manifest.platforms[key];
+assert.equal(entry.file, nativeAssetName(version, key));
+assert.match(entry.build_id, /^[a-f0-9]{64}$/);
+async function verify(item) {
+  const content = await asset(item.file);
+  assert.equal(sha(content), item.sha256);
+  assert(sums.includes(item.sha256 + '  ' + item.file));
+}
+await verify(entry);
+if (published || entry.desktop) {
+  assert.equal(entry.desktop.file, desktopAssetName(version, key));
+  await verify(entry.desktop);
+}
+
+await mkdir(path.join(root, 'output'), { recursive: true });
+const tmp = await realpath(await mkdtemp(path.join(root, 'output', 'native-')));
+const home = path.join(tmp, 'Codex Home');
+const env = { ...process.env, CODEX_HOME: home, COUSASH_CONFIG_DIR: path.join(tmp, 'state'), TZ: 'UTC' };
+const skill = path.join(home, 'skills/codex-usage-dashboard');
+const installed = path.join(skill, 'runtime', binaryName());
+const install = [path.join(root, 'bin/install.js')];
+if (!published) install.push('--runtime-manifest', path.join(local, 'manifest.json'), '--offline');
+const run = (file, args, vars = env) =>
+  execFileSync(file, args, { env: vars, cwd: tmp, encoding: 'utf8', timeout: 120000, windowsHide: true });
+const standalone = { ...env, PATH: path.join(tmp, 'no-interpreters') };
+
+// Opt in for a real browser run without adding a dependency to the Go build.
+async function checkBrowser(base) {
+  const { chromium } = await import(process.env.PLAYWRIGHT_MODULE);
+  const browser = await chromium.launch({
+    headless: true,
+    executablePath: process.env.CHROMIUM_PATH || undefined,
+  });
   try {
-   await until(async()=>{if(holder.exitCode!==null)throw Error(errors);return output.includes('holding')});
-   assert(!await occupied(8765),'bound socket must be invisible to connection probes');
-   const probe=net.createServer();
-   const bindError=await new Promise(resolve=>{probe.once('error',resolve);probe.listen(8765,'127.0.0.1',()=>probe.close(()=>resolve(null)))});
-   assert.equal(bindError?.code,'EADDRINUSE','fixture must retain the real Windows binding');
-   const launch=spawn(binary,launchArgs,{env,cwd:tmp,stdio:'ignore',windowsHide:true});
-   const launchDone=new Promise((resolve,reject)=>{launch.once('error',reject);launch.once('exit',code=>code===0?resolve():reject(Error(`Delayed launcher exit ${code}`)))});
-   launchDone.catch(()=>{});
-   await until(async()=>{
-    if(launch.exitCode!==null)throw Error(`Delayed launcher exit ${launch.exitCode}`);
-    return (await readFile(path.join(runtimeState,'dashboard.log'),'utf8')).includes('Waiting for Windows to release port 8765');
-   });
-   assert.equal(launch.exitCode,null,'launcher must wait for release instead of failing');
-   holder.stdin.end('\n');await holderDone;await launchDone;
-   assert.equal((await health()).build_id,entry.build_id);
-   assert((await readFile(path.join(runtimeState,'dashboard.log'),'utf8')).includes('Waiting for Windows to release port 8765'));
-   checks.push('Windows waits for an invisible previous binding, then launches on the same port');
+    const page = await browser.newPage({
+      viewport: { width: 1536, height: 960 },
+      locale: 'zh-CN',
+      timezoneId: 'UTC',
+    });
+    page.setDefaultTimeout(12000);
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    const result = (query) =>
+      page.waitForResponse((r) => {
+        const url = new URL(r.url());
+        return (
+          url.pathname === '/api/v2/projects' && url.searchParams.get('search') === query && r.status() === 200
+        );
+      });
+    const first = result(null);
+    await page.goto(base + '/?period=all');
+    assert.equal((await (await first).json()).page.summary.usage.total_tokens, 12);
+    await page.waitForSelector('#mygo canvas', { state: 'visible' });
+    await page.waitForSelector('#loading', { state: 'detached' });
+    // MyGo draws the project row and the search field on a single canvas.
+    await page.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true)))),
+    );
+    await page.mouse.move(640, 426);
+    await page.waitForFunction(() => document.getElementById('usage-hint')?.textContent === '1.6 tok/s');
+    await page.mouse.click(310, 39, { delay: 80 });
+    const search = result('no-matching-session');
+    await page.keyboard.type('no-matching-session', { delay: 18 });
+    assert.equal((await (await search).json()).page.summary.session_count, 0);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForFunction(
+      () => document.querySelector('#mygo canvas')?.getBoundingClientRect().width <= 390,
+    );
+    assert.deepEqual(errors, []);
+    console.log('Chromium passed desktop rendering, speed hint, search and narrow layout');
   } finally {
-   if(holder.exitCode===null)holder.stdin.end('\n');
-   await holderDone;
+    await browser.close();
   }
- }
- const stream=await fetch(base+'/api/revisions');const reader=stream.body.getReader();await reader.read();run(binary,['--stop']);await reader.cancel();assert(!await occupied());checks.push('authenticated stop closes SSE and releases writer/port');
- // Child process invocation cannot block this Node HTTP handler: run async here.
- const foreign=http.createServer((req,res)=>{res.end(JSON.stringify({app:'unrelated'}))});await new Promise(r=>foreign.listen(8765,'127.0.0.1',r));
- try {const code=await new Promise((resolve,reject)=>{const child=spawn(binary,launchArgs,{env,cwd:tmp,stdio:'ignore'});child.on('error',reject);child.on('exit',resolve)});assert.notEqual(code,0);assert(await occupied(8765))}
- finally {await new Promise(r=>foreign.close(r))}
- checks.push('legacy fixed-port launcher preserves foreign owner; desktop dynamic ports are tested separately');
- const report={passed:true,platform:platformKey(),version:manifest.version,ui:manifest.ui,build_id:entry.build_id,python_on_path:false,checks};
- await mkdir(path.join(root,'benchmarks/implementation/results'),{recursive:true});await writeFile(path.join(root,'benchmarks/implementation/results',`native-only-${platformKey()}.json`),JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify(report));
-} catch(error) { console.error('Completed checks:',checks); console.error(await readFile(path.join(runtimeState,'dashboard.log'),'utf8').catch(()=>'')); throw error; } finally {
- try{run(binary,['--stop'])}catch(e){console.error(e.message)}
- if(process.platform!=='win32'){const cache=cacheDir(config);assert.match(path.basename(cache),/^[a-f0-9]{64}$/);await rm(cache,{recursive:true,force:true});}
- await rm(tmp,{recursive:true,force:true});
+}
+
+async function smoke() {
+  const child = spawn(installed, ['--serve', '--port', '0', '--codex-home', home], {
+    cwd: tmp,
+    env: standalone,
+    stdio: ['ignore', 'pipe', 'inherit'],
+    windowsHide: true,
+  });
+  const exit = once(child, 'exit');
+  const lines = createInterface({ input: child.stdout });
+  const timeout = setTimeout(() => child.kill('SIGKILL'), 45000);
+  try {
+    const [line] = await Promise.race([
+      once(lines, 'line'),
+      exit.then(() => {
+        throw Error('Server exited early');
+      }),
+    ]);
+    const base = line.match(/http:\/\/127\.0\.0\.1:\d+/)?.[0];
+    assert(base, line);
+    let health;
+    for (let n = 0; n < 200; n++) {
+      health = await (await fetch(base + '/api/health')).json();
+      if (health.index.phase !== 'loading') break;
+      await sleep(50);
+    }
+    assert.equal(health.index.phase, 'ready');
+    assert.equal(health.pid, child.pid);
+    assert.equal(health.build_id, entry.build_id);
+    assert.equal(health.version, version);
+    assert.equal(health.ui, 'mygo');
+    assert.deepEqual(health.codex_homes, [home]);
+    const page = await fetch(base + '/');
+    assert((await page.text()).includes('/boot.js'));
+    for (const file of ['/wasm_exec.js', '/boot.js', '/mark.svg', '/wordmark.svg', '/app.wasm']) {
+      const r = await fetch(base + file);
+      assert.equal(r.status, 200, file);
+      const bytes = await r.arrayBuffer();
+      assert(bytes.byteLength > 0);
+      if (file === '/app.wasm') assert(WebAssembly.validate(bytes));
+    }
+    const list = await (await fetch(base + '/api/v2/projects?period=all')).json();
+    assert.equal(list.page.summary.usage.total_tokens, 12);
+    if (process.env.PLAYWRIGHT_MODULE) await checkBrowser(base);
+  } finally {
+    lines.close();
+    if (child.exitCode === null) child.kill();
+    await exit;
+    clearTimeout(timeout);
+  }
+}
+
+try {
+  await mkdir(path.join(home, 'sessions'), { recursive: true });
+  const rows = [
+    {
+      type: 'session_meta',
+      timestamp: '2026-09-30T23:59:55Z',
+      payload: { id: 'fixture', cwd: '/demo', model: 'gpt-5' },
+    },
+    { type: 'turn_context', timestamp: '2026-09-30T23:59:56Z', payload: { model: 'gpt-5' } },
+    {
+      timestamp: '2026-10-01T00:00:00Z',
+      type: 'event_msg',
+      payload: {
+        type: 'item_completed',
+        item: { type: 'AgentMessage' },
+        started_at_ms: Date.parse('2026-09-30T23:59:58.750Z'),
+      },
+    },
+    {
+      timestamp: '2026-10-01T00:00:00Z',
+      type: 'event_msg',
+      payload: {
+        type: 'token_count',
+        info: {
+          last_token_usage: { input_tokens: 10, output_tokens: 2, total_tokens: 12 },
+          total_token_usage: { input_tokens: 10, output_tokens: 2, total_tokens: 12 },
+        },
+      },
+    },
+  ];
+  await writeFile(
+    path.join(home, 'sessions', 'rollout-fresh.jsonl'),
+    rows.map((row) => JSON.stringify(row)).join('\n') + '\n',
+  );
+  run(process.execPath, install);
+  assert.equal(sha(await readFile(installed)), entry.sha256);
+  const ensure = [path.join(skill, 'scripts/install_runtime.mjs'), '--ensure'];
+  assert.equal(run(process.execPath, ensure).trim(), installed);
+  assert.deepEqual(JSON.parse(run(installed, ['--build-info'], standalone)), {
+    version,
+    ui: 'mygo',
+    implementation: 'go',
+    build_id: entry.build_id,
+  });
+  assert.equal(JSON.parse(run(installed, ['--once', '--json'], standalone)).summary.usage.total_tokens, 12);
+  await smoke();
+  if (published) {
+    await writeFile(
+      path.join(skill, 'runtime', 'manifest.json'),
+      JSON.stringify({ ...manifest, version: '0.0.0' }),
+    );
+    assert.equal(run(process.execPath, ensure).trim(), installed);
+    assert.equal(sha(await readFile(installed)), entry.sha256);
+    await writeFile(
+      path.join(root, 'output', 'published-' + key + '.json'),
+      JSON.stringify({ version, key, entry, passed: true }, null, 2),
+    );
+  } else {
+    run(process.execPath, install);
+    assert.equal(run(process.execPath, ensure).trim(), installed);
+    // A corrupt local manifest can be repaired from the matching offline candidate.
+    await writeFile(path.join(skill, 'runtime', 'manifest.json'), '{');
+    assert.equal(
+      run(process.execPath, [...ensure, '--manifest', path.join(local, 'manifest.json'), '--offline']).trim(),
+      installed,
+    );
+    const broken = path.join(tmp, 'manifest.json');
+    await writeFile(broken, JSON.stringify(manifest));
+    await writeFile(path.join(tmp, entry.file), 'invalid');
+    assert.throws(
+      () =>
+        execFileSync(process.execPath, [install[0], '--runtime-manifest', broken, '--offline'], {
+          env,
+          stdio: 'pipe',
+          timeout: 15000,
+        }),
+      /checksum mismatch/,
+    );
+    assert.equal(sha(await readFile(installed)), entry.sha256);
+  }
+  console.log('Verified', version, key, entry.build_id);
+} finally {
+  await rm(tmp, { recursive: true, force: true });
 }

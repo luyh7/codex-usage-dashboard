@@ -1,6 +1,6 @@
 # Clear Mint · 清透薄荷
 
-当前唯一主题的视觉参考。交互要求见 [UI 契约](../../development/ui-contract.md)，具体颜色与尺寸沿用现有 CSS 变量。
+当前唯一主题的视觉参考。交互要求见 [UI 契约](../../development/ui-contract.md)，具体颜色与尺寸沿用`internal/frontend` 的共享样式。
 
 ## 有效设计稿
 

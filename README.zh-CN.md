@@ -25,61 +25,38 @@
 </p>
 
 <p align="center">
-  <img src="assets/readme/overview-zh.png" alt="当前版本界面：按项目分组、展开的主会话与子代理、用量统计和会话详情。截图使用演示数据。" width="1600">
+  <img src="assets/readme/overview-zh.png" alt="界面示例：按项目分组、展开的主会话与子代理、用量统计和会话详情。截图使用演示数据。" width="1600">
 </p>
 
-<p align="center"><sub>当前版本界面，截图使用演示数据。</sub></p>
+<p align="center"><sub>界面示例，截图使用演示数据。</sub></p>
 
 ## 快速开始
 
-独立桌面客户端已提供开发构建：[构建与使用](docs/desktop.md) · [平台验证](docs/desktop-verification.md)。Windows、Linux 已有本机测试结果，macOS 保留未验证项。客户端包含原生运行程序，不需要 Skill 或 Agensi 账号。
+可直接下载[桌面安装包或命令行程序](https://github.com/luyh7/codex-usage-dashboard/releases/latest)。从 1.x 升级时，请先退出旧版，再手动安装 2.0。
 
-安装 Codex 技能：
+### 从当前源码运行 Go 版
 
-```bash
-npx skills add luyh7/codex-usage-dashboard -g -a codex -y
-```
-
-然后在 Codex 中调用 `$codex-usage-dashboard`，或在技能列表中选择 **Codex Usage Dashboard**。面板会在浏览器中打开：[127.0.0.1:8765](http://127.0.0.1:8765/)。
-
-通过技能启动需要 **Node.js 18+**，用于检查并安装匹配的原生程序。也可以直接[下载可执行文件](https://github.com/luyh7/codex-usage-dashboard/releases/latest)，运行时无需 Node.js、Python 或 Rust。
-
-<details>
-<summary>其他安装方式</summary>
-
-### 使用 npx 安装并打开
+安装 Go 1.27.3 后，在仓库根目录执行以下命令。桌面版和网页版共用 MyGo 界面，构建只需要 Go。
 
 ```bash
-npx github:luyh7/codex-usage-dashboard -- --open
+go run ./tools/gobuild
+./dist/codex-usage-dashboard
 ```
 
-该命令安装同一套技能和原生程序。将 `--open` 换成 `--shortcut` 可创建桌面快捷方式。
+在 Windows 上运行 `dist\codex-usage-dashboard.exe`。若想在浏览器里查看，运行 `./dist/codex-usage-dashboard --serve --port 0`，打开终端打印的本机地址。试用时可将 `COUSASH_CONFIG_DIR` 指向独立目录。
 
-### 下载桌面版或命令行程序
+[开发与验证](docs/development/README.md) · [实测性能与迁移范围](benchmarks/mygo/README.md)
 
-[同一版本下载页](https://github.com/luyh7/codex-usage-dashboard/releases/latest)同时提供桌面安装包和命令行程序。普通桌面安装选择 Windows `windows-x64-setup.exe` 或 Mac `macos-arm64.dmg`；下表用于命令行程序。
+### 将本次构建安装为 Codex 技能
 
-从 [GitHub Releases](https://github.com/luyh7/codex-usage-dashboard/releases/latest) 选择对应平台的文件：
-
-| 平台 | 文件名包含 |
-| --- | --- |
-| macOS · Apple Silicon | `cli-macos-arm64` |
-| macOS · Intel | `cli-macos-x64` |
-| Windows · x64 | `cli-windows-x64` · `.exe` |
-| Linux · x64，glibc | `cli-linux-x64` |
-
-Windows 用户将 `.exe` 保存在固定目录后运行。macOS 或 Linux 用户将下载的文件重命名为 `codex-usage-dashboard`，然后执行：
+构建完成后，可用 Node.js 18 或更高版本从本地安装。
 
 ```bash
-chmod +x ./codex-usage-dashboard
-./codex-usage-dashboard
+node tools/package_release.mjs --skip-build
+node bin/install.js --offline --runtime-manifest dist/release/manifest.json
 ```
 
-程序会在后台启动，并打开浏览器。使用同一可执行文件加上 `--stop` 可停止服务。
-
-当前发布文件尚未签名或公证。平台说明、校验方法和更新步骤见[安装指南](docs/usage.md#standalone-executable)。
-
-</details>
+安装位置见[使用指南](docs/usage.md)，桌面安装包见[桌面说明](docs/desktop.md)，已发布版本见[版本记录](https://github.com/luyh7/codex-usage-dashboard/releases)。
 
 ## 功能
 
@@ -89,14 +66,14 @@ chmod +x ./codex-usage-dashboard
 | **追踪主会话与子代理** | 展开会话组，查看每个 Agent 的消耗。子代理继承的父会话历史会被扣除，避免重复统计。 |
 | **看懂 Token 花在哪里** | 查看输入、缓存输入、输出及其中推理部分的用量，同时了解估算费用、模型、推理强度和工具调用。 |
 | **观察用量变化** | 每日 Token 用量、累计费用走势、缓存命中率、模型构成，以及单个会话的用量时间线。 |
-| **汇总不同设备的数据** | 在 WSL 中运行时，可自动纳入可访问的 Windows Codex 日志；其他设备可手动导入快照。 |
+| **汇总不同设备的数据** | 可多次使用 `--codex-home` 指定能访问的 Windows 和 WSL 目录，也可手动导入其他设备的快照。 |
 | **按自己的习惯查看** | 支持中英文、灵活的日期范围和持久化的显示时区设置。 |
 
 ## 数据留在本地
 
 面板只读取 Codex 日志，不修改原始日志，也不自动上传日志。无需 API Key，默认通过 `127.0.0.1` 提供服务。
 
-原生 **Rust** 程序内嵌 **Svelte** 界面，可读取活跃和已归档的 Codex 日志，包括压缩的 `.jsonl.zst` 历史记录，并随本地用量变化更新面板。
+Go 程序内嵌 MyGo 网页版，可读取活跃和已归档的 Codex 日志，包括压缩的 `.jsonl.zst` 历史记录，并随本地用量变化更新面板。
 
 ## 多设备使用
 
@@ -107,6 +84,8 @@ chmod +x ./codex-usage-dashboard
 再次导入同一设备的新快照会更新其数据。已导入快照保存在技能目录之外，重新安装技能也会保留。这是手动导出、导入流程，详见[快照指南](docs/usage.md#multi-device-snapshots)。
 
 ## 如何理解这些数字
+
+总用量卡片和用量悬浮提示显示估算输出速度（`tok/s`）。面板用有有效计时的输出量除以对应总时长，缺失或延迟写入的时间戳会影响结果。
 
 - **费用是估算值。** 根据公开 API 单价及日志记录的模型、上下文和服务档位计算，不代表 ChatGPT/Codex 订阅账单或剩余额度。
 - **推理用量属于输出。** 作为输出中的细分展示，不会再次计费。

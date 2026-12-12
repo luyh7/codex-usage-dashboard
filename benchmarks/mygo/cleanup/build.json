@@ -1,0 +1,50 @@
+{
+  "buildCommand": "go run ./tools/gobuild",
+  "go": "go1.27.3",
+  "moduleCacheKiB": 372336,
+  "moduleCacheMethod": "go mod download into an empty module directory, excluding Go toolchain. Same module files for both builds.",
+  "before": {
+    "build_id": "313af7624f981e91ee8a4a2ee3aa040cc9b30782e697a20090a1adc0f9408a9c",
+    "binaryBytes": 26663410,
+    "coldSeconds": 21.2381,
+    "warmSeconds": [
+      1.1947,
+      0.8964,
+      0.8952,
+      0.8803,
+      0.8859
+    ],
+    "warmMedianSeconds": 0.8952,
+    "buildCacheKiB": 575124,
+    "sourceFiles": 514,
+    "sourceBytes": 16046765,
+    "sourceAllocatedBytes": 17223680,
+    "worktreeKiB": 710560,
+    "outputKiB": 636576,
+    "distKiB": 52016,
+    "webassetsKiB": 5156,
+    "developmentKiB": 1021444
+  },
+  "after": {
+    "build_id": "418a422ac52f4a0a6e5a23c5aac93a21b58c40c0df4955eb1efdeadc408255ca",
+    "binaryBytes": 26663474,
+    "coldSeconds": 20.8693,
+    "warmSeconds": [
+      1.2594,
+      0.9014,
+      0.8948,
+      0.9188,
+      0.9032
+    ],
+    "warmMedianSeconds": 0.9032,
+    "buildCacheKiB": 575192,
+    "sourceFiles": 176,
+    "sourceBytes": 9200502,
+    "sourceAllocatedBytes": 9596928,
+    "worktreeKiB": 70380,
+    "outputKiB": 3844,
+    "distKiB": 52016,
+    "webassetsKiB": 5156,
+    "developmentKiB": 1014064
+  }
+}

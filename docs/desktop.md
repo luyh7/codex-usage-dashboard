@@ -1,36 +1,27 @@
-# 桌面客户端
+# 桌面版
 
-在桌面查看 Codex 用量、费用和会话统计。
+[首页](../README.zh-CN.md) · [使用指南](usage.md) · [开发与验证](development/README.md)
 
-## 下载
+Go 2.0 版的桌面、命令行和浏览器界面来自同一份程序。正式发布的安装包和历史版本见 [Releases](https://github.com/luyh7/codex-usage-dashboard/releases)。
 
-在[发布页](https://github.com/luyh7/codex-usage-dashboard/releases/latest)选择 Windows（64 位）或 macOS（Apple Silicon）的安装包。
+## 本地运行与打包
 
-## 安装
+在仓库根目录使用 `go.mod` 指定的 Go 版本运行 `go run ./tools/gobuild`。直接打开 `dist` 下的程序，即可使用桌面版。在 macOS 上还可以用 `go run ./tools/macosbundle` 创建本地应用。默认输出路径已存在时，用 `-o` 另选新路径。
 
-- **Windows**：运行 `.exe`，按提示完成安装，从开始菜单打开。
-- **Mac**：打开 `.dmg`，将应用拖入 Applications，再打开应用。
+在目标系统构建后运行 `node tools/package_release.mjs --skip-build --desktop`，再用 `node tools/verify_native.mjs` 核对安装文件和运行结果。输出位于 `dist/release`。
 
-客户端会自动发现本机 Codex 日志。在“设置 → Codex 日志来源”中可继续添加其他 Codex 主目录，也可逐个移除或恢复自动发现。选择包含 `sessions` 和 `archived_sessions` 的主目录，而不是这些子文件夹。
+| 平台 | 本机打包工具 | 产物 |
+| --- | --- | --- |
+| macOS Apple Silicon 与 Intel | codesign、hdiutil | DMG，应用使用本地临时签名，未公证 |
+| Windows x64 | NSIS | 当前用户安装程序和开始菜单快捷方式 |
+| Linux x64 | dpkg-deb | Debian 包和桌面入口 |
 
-Windows 客户端可同时读取 Windows 和 WSL 的日志。例如添加 `\\wsl.localhost\Ubuntu\home\<用户名>\.codex`，其中发行版和用户名以实际环境为准；该发行版的文件系统需可从 Windows 访问。
+仅安装来源可信且校验值一致的文件。若系统提示签名或信誉问题，参阅 [macOS 安装说明](https://support.apple.com/guide/mac-help/mh40616/mac)或 [Windows 安装说明](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation)。
 
-## 使用
+## 窗口与设置
 
-- 在概览中查看用量、费用和会话，按日期、项目或模型筛选。
-- 在“设置”中切换语言和展示时区。
-- 在设备数据中导入、导出快照，汇总其他设备的用量。
+启动时程序会选择一个空闲的本机端口。在桌面窗口的设置中可以看到客户端选项。Windows 成功创建托盘后，可将关闭窗口设为保留在托盘。其他平台沿用系统默认行为。设置 `COUSASH_CONFIG_DIR` 启动独立测试实例时，登录启动选项会禁用。网页版使用浏览器管理下载，只显示适用的设置。
 
 ## 更新与回退
 
-当前版本通过下载安装包手动更新，原有设置和导入数据会保留。
-
-如需回退，先退出客户端，卸载时保留数据，再安装 [1.0.1](https://github.com/luyh7/codex-usage-dashboard/releases/tag/v1.0.1)。
-
-## 遇到问题
-
-- **没有显示用量**：在“设置”中确认日志目录，并检查目录内是否有 Codex 会话日志。
-- **首次打开出现系统安全提示**：确认文件来自本仓库后，参考 [Mac 打开应用说明](https://support.apple.com/zh-cn/guide/mac-help/mh40616/mac)或 [Windows 安装提示说明](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation)。
-- **仍然无法使用**：在 [Issues](https://github.com/luyh7/codex-usage-dashboard/issues) 中提供系统信息和复现步骤。
-
-[命令行与 Skill 用法](usage.md) · [技术与验收记录](implementation/desktop-client.md)
+2.0 版通过版本页面手动更新。换版本前先退出应用并备份配置目录，保留偏好、导入的快照、设备信息和脱敏密钥。默认配置保存在系统用户配置目录下的 `cousash`。回退时安装对应版本的应用，并使用匹配的技能安装包。避免多个版本同时写入同一配置目录。

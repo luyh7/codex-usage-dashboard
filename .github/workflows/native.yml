@@ -28,7 +28,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.rebuild == 'true'
     # A docs-only push skips this job and leaves earlier code validation alive.
-    # A code push replaces the complete old validation, including both matrices.
+    # A code push replaces the complete old validation, including all platform builds.
     concurrency:
       group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -49,23 +49,19 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: release-candidate
-          path: dist/native
+          path: dist/publish
       - name: Verify tag belongs to main
         run: |
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           node tools/check_release.mjs "$RELEASE_TAG"
           git fetch origin main
           git merge-base --is-ancestor HEAD origin/main
         env:
           RELEASE_TAG: ${{ github.ref_name }}
-      - name: Assemble and publish staged desktop and native assets
+      - name: Publish the checked candidate to the matching draft
         run: |
           test "$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)" = true
-          gh release download "$RELEASE_TAG" --dir dist/desktop
-          version="${RELEASE_TAG#v}"
-          test -f "dist/desktop/cousash-${version}-windows-x64-setup.exe"
-          test -f "dist/desktop/cousash-${version}-macos-arm64.dmg"
-          node -e 'const p = require("./dist/desktop/latest.json").platforms; if (!p?.["windows-x86_64"] || !p?.["darwin-aarch64"]) process.exit(1)'
-          node tools/assemble-release.mjs dist/native dist/desktop dist/publish "$RELEASE_TAG"
+          (cd dist/publish && sha256sum --check SHA256SUMS)
           gh release upload "$RELEASE_TAG" dist/publish/* --clobber
           gh release edit "$RELEASE_TAG" --draft=false --latest
         env:
@@ -94,7 +90,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: node tools/verify_published.mjs
+      - run: node tools/verify_native.mjs --published
         env:
           RELEASE_TAG: ${{ github.ref_name }}
       - uses: actions/upload-artifact@v4

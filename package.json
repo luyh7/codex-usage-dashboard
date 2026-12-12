@@ -1,6 +1,6 @@
 {
   "name": "codex-usage-dashboard-skill",
-  "version": "1.1.5",
+  "version": "2.0.0",
   "description": "Codex Usage Dashboard is a Codex-only skill for local per-conversation usage, tokens, output, cost estimates, cache hit rate, models, and reasoning effort.",
   "repository": {
     "type": "git",
@@ -15,13 +15,14 @@
   },
   "scripts": {
     "install-skill": "node ./bin/install.js",
-    "validate": "node --check ./bin/install.js",
+    "build": "go run ./tools/gobuild",
+    "dev": "go run ./tools/gobuild -run --",
+    "dev:web": "go run ./tools/gobuild -run -- --serve --port 0",
     "package-native": "node tools/package_release.mjs",
+    "desktop:bundle": "node tools/package_release.mjs --desktop",
     "test-native": "node tools/verify_native.mjs",
-    "desktop:build": "node tools/desktop.mjs build",
-    "desktop:run": "node tools/desktop.mjs run",
-    "desktop:bundle": "node tools/desktop.mjs bundle",
-    "desktop:smoke": "node tools/desktop-smoke.mjs"
+    "validate": "node --check bin/install.js && node --check skills/codex-usage-dashboard/scripts/install_runtime.mjs && node tools/check_release.mjs && node --test tools/ci-changes.test.mjs tools/release.test.mjs",
+    "test": "node -e \"require('node:child_process').execFileSync('go', ['test', './...'], {stdio:'inherit',env:{...process.env,CGO_ENABLED:'0'}})\" && npm run validate"
   },
   "keywords": [
     "codex",

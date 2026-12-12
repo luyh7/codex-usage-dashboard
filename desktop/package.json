@@ -1,6 +1,0 @@
-{
-  "name": "cousash-desktop-build",
-  "private": true,
-  "version": "1.1.5",
-  "devDependencies": { "@tauri-apps/cli": "^2" }
-}

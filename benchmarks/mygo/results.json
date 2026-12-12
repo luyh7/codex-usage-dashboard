@@ -1,0 +1,709 @@
+{
+  "platform": "darwin",
+  "arch": "arm64",
+  "release": "27.2.0",
+  "cpu": "Apple M1 Max",
+  "day": "2026-12-12",
+  "variants": {
+    "legacy": {
+      "build": {
+        "build_id": "2f42dde879633db34331f586f732399179b020c2f6e7dc55a9f9db6b696e1c5a",
+        "version": "1.1.5",
+        "ui": "svelte"
+      },
+      "samples": {
+        "remoteReadyMs": [
+          352.38,
+          344.9,
+          343.87
+        ],
+        "remoteFirstPageMs": [
+          45.437,
+          44.567,
+          45.09
+        ],
+        "remoteRssMiB": [
+          321.84,
+          324,
+          330.38
+        ],
+        "repeatPageMs": [
+          3.346,
+          4.702,
+          3.899,
+          4.368,
+          4.185,
+          4.254,
+          4.54,
+          3.984,
+          4.242,
+          4.945,
+          4.245,
+          4.327,
+          4.239,
+          4.06,
+          3.652,
+          4.157,
+          4.682,
+          4.173,
+          5.873,
+          4.013,
+          4.023,
+          4.095,
+          3.665,
+          3.947,
+          4.057,
+          3.975,
+          4.074,
+          3.789,
+          4.244,
+          10.436,
+          3.865,
+          4.069,
+          3.865
+        ],
+        "unchangedMs": [
+          3.486,
+          3.783,
+          4.397,
+          3.602,
+          3.908,
+          3.907,
+          4.088,
+          4.267,
+          4.829,
+          4.007,
+          3.505,
+          3.914,
+          4.032,
+          3.131,
+          3.743,
+          4.213,
+          4.02,
+          3.981,
+          4.163,
+          4.079,
+          4.031,
+          4.476,
+          4.489,
+          3.022,
+          3.735,
+          3.149,
+          3.564,
+          3.046,
+          3.651,
+          4.183,
+          3.495,
+          3.303,
+          3.522
+        ],
+        "newSearchMs": [
+          1.459,
+          1.065,
+          1.332,
+          1.099,
+          1.706,
+          1.23,
+          1.188,
+          1.145,
+          1.188,
+          1.275,
+          1.259,
+          1.634,
+          1.212,
+          1.086,
+          1.289,
+          1.251,
+          1.096,
+          1.808,
+          1.236,
+          1.165,
+          1.047,
+          1.367,
+          1.144,
+          0.986,
+          1.203,
+          1.026,
+          1.165,
+          1.055,
+          1.048,
+          1.078,
+          1.076,
+          0.911,
+          1.142
+        ],
+        "newFilterMs": [
+          497.51,
+          472.698,
+          471.486,
+          488.37,
+          489.778,
+          489.723,
+          474.058,
+          473.745,
+          476.066,
+          487.902,
+          487.006,
+          480.624,
+          477.03,
+          480.124,
+          478.256
+        ],
+        "repeatFilterMs": [
+          2.219,
+          2.236,
+          2.001,
+          2.166,
+          2.077,
+          2.144,
+          2.145,
+          1.979,
+          2.634,
+          2.774,
+          2.015,
+          2.04,
+          2.28,
+          1.954,
+          2.14
+        ],
+        "afterFiltersRssMiB": [
+          790.02,
+          802.09,
+          792.33
+        ],
+        "sessionsDuringFilterMs": [
+          471.21,
+          621.798,
+          471.072,
+          467.579,
+          518.823,
+          462.424,
+          463.194,
+          514.1,
+          469.531
+        ],
+        "coldReadyMs": [
+          257.95,
+          251.82,
+          245.55
+        ],
+        "coldPageMs": [
+          14.114,
+          14.16,
+          14.36
+        ],
+        "coldRssMiB": [
+          35.3,
+          35.38,
+          35.09
+        ],
+        "restartReadyMs": [
+          145.06,
+          142.64,
+          134.78
+        ],
+        "restartPageMs": [
+          14.591,
+          14.111,
+          14.564
+        ],
+        "restartRssMiB": [
+          37.44,
+          37.34,
+          37.64
+        ],
+        "appendedReadyMs": [
+          181.4,
+          141.73,
+          143.03
+        ],
+        "appendedPageMs": [
+          15.094,
+          14.577,
+          14.495
+        ],
+        "appendedRssMiB": [
+          39.48,
+          39.34,
+          39.33
+        ],
+        "stateMiB": [
+          4.48,
+          3.45,
+          3.46
+        ],
+        "firstContentPaintMs": [
+          96,
+          64,
+          64
+        ],
+        "firstListFramesMs": [
+          111.6,
+          75.5,
+          75.6
+        ],
+        "firstResourceKiB": [
+          3636,
+          3636,
+          3636
+        ],
+        "firstChromiumRssMiB": [
+          398.95,
+          397.41,
+          398.16
+        ],
+        "reloadContentPaintMs": [
+          32,
+          44,
+          40
+        ],
+        "reloadListFramesMs": [
+          48.9,
+          58.3,
+          54.1
+        ],
+        "reloadResourceKiB": [
+          3636,
+          3636,
+          3636
+        ],
+        "reloadChromiumRssMiB": [
+          504.08,
+          504.23,
+          475.52
+        ],
+        "searchFramesMs": [
+          205.2,
+          204.1,
+          219.7
+        ],
+        "nativeRssMiB": [
+          616.02,
+          627.59,
+          625.06
+        ],
+        "hostOnlyMiB": [
+          132.08,
+          148.14,
+          140.45
+        ],
+        "sidecarMiB": [
+          483.94,
+          479.45,
+          484.61
+        ]
+      },
+      "checks": {
+        "remote": {
+          "count": 10000,
+          "rows": 423,
+          "tokens": 11200000,
+          "cost": 23.625
+        },
+        "filter": {
+          "count": 5000,
+          "rows": 423,
+          "tokens": 5600000,
+          "cost": 8.875
+        },
+        "cold": {
+          "count": 160,
+          "rows": 8,
+          "tokens": 14336000,
+          "cost": 22.72
+        },
+        "restart": {
+          "count": 160,
+          "rows": 8,
+          "tokens": 14336000,
+          "cost": 22.72
+        },
+        "appended": {
+          "count": 160,
+          "rows": 8,
+          "tokens": 14337120,
+          "cost": 22.721775
+        }
+      },
+      "median": {
+        "remoteReadyMs": 344.9,
+        "remoteFirstPageMs": 45.09,
+        "remoteRssMiB": 324,
+        "repeatPageMs": 4.095,
+        "unchangedMs": 3.908,
+        "newSearchMs": 1.165,
+        "newFilterMs": 480.124,
+        "repeatFilterMs": 2.144,
+        "afterFiltersRssMiB": 792.33,
+        "sessionsDuringFilterMs": 471.072,
+        "coldReadyMs": 251.82,
+        "coldPageMs": 14.16,
+        "coldRssMiB": 35.3,
+        "restartReadyMs": 142.64,
+        "restartPageMs": 14.564,
+        "restartRssMiB": 37.44,
+        "appendedReadyMs": 143.03,
+        "appendedPageMs": 14.577,
+        "appendedRssMiB": 39.34,
+        "stateMiB": 3.46,
+        "firstContentPaintMs": 64,
+        "firstListFramesMs": 75.6,
+        "firstResourceKiB": 3636,
+        "firstChromiumRssMiB": 398.16,
+        "reloadContentPaintMs": 40,
+        "reloadListFramesMs": 54.1,
+        "reloadResourceKiB": 3636,
+        "reloadChromiumRssMiB": 504.08,
+        "searchFramesMs": 205.2,
+        "nativeRssMiB": 625.06,
+        "hostOnlyMiB": 140.45,
+        "sidecarMiB": 483.94
+      }
+    },
+    "mygo": {
+      "build": {
+        "build_id": "4263bb22851032a165a5bc7a4860621753f12c27984968be92b49196d012b649",
+        "implementation": "go",
+        "ui": "mygo",
+        "version": "2.0.0-dev"
+      },
+      "samples": {
+        "remoteReadyMs": [
+          146.62,
+          137.68,
+          140.11
+        ],
+        "remoteFirstPageMs": [
+          8.462,
+          6.739,
+          6.645
+        ],
+        "remoteRssMiB": [
+          75.31,
+          73.11,
+          72.2
+        ],
+        "repeatPageMs": [
+          0.567,
+          0.64,
+          0.393,
+          1.237,
+          0.549,
+          0.538,
+          6.315,
+          0.51,
+          0.671,
+          0.819,
+          0.455,
+          0.464,
+          0.353,
+          0.359,
+          0.346,
+          0.328,
+          0.404,
+          6.797,
+          0.436,
+          0.445,
+          0.351,
+          0.351,
+          0.493,
+          0.42,
+          0.365,
+          0.809,
+          0.864,
+          0.445,
+          7.387,
+          0.296,
+          0.236,
+          0.409,
+          0.514
+        ],
+        "unchangedMs": [
+          0.321,
+          0.337,
+          0.263,
+          0.627,
+          0.382,
+          0.358,
+          0.504,
+          0.307,
+          0.512,
+          0.497,
+          0.573,
+          0.303,
+          0.244,
+          0.295,
+          0.245,
+          0.286,
+          0.276,
+          0.636,
+          0.314,
+          0.329,
+          0.248,
+          0.225,
+          0.384,
+          0.292,
+          0.234,
+          0.384,
+          0.656,
+          0.277,
+          0.53,
+          0.197,
+          0.189,
+          0.296,
+          0.361
+        ],
+        "newSearchMs": [
+          0.623,
+          0.577,
+          0.825,
+          0.833,
+          0.845,
+          0.531,
+          0.693,
+          0.612,
+          0.797,
+          0.682,
+          0.744,
+          0.521,
+          0.495,
+          0.593,
+          0.508,
+          0.513,
+          0.543,
+          0.615,
+          0.65,
+          0.508,
+          0.506,
+          0.562,
+          0.68,
+          0.577,
+          0.586,
+          0.609,
+          0.886,
+          0.589,
+          0.607,
+          0.421,
+          0.466,
+          0.89,
+          0.639
+        ],
+        "newFilterMs": [
+          4.711,
+          4.509,
+          4.282,
+          3.973,
+          4.789,
+          4.059,
+          3.838,
+          3.534,
+          4.356,
+          3.968,
+          4.148,
+          3.749,
+          4.514,
+          4.497,
+          3.751
+        ],
+        "repeatFilterMs": [
+          0.672,
+          0.744,
+          0.635,
+          0.604,
+          0.682,
+          0.685,
+          0.498,
+          0.626,
+          0.512,
+          0.538,
+          0.524,
+          0.675,
+          0.503,
+          0.556,
+          0.484
+        ],
+        "afterFiltersRssMiB": [
+          75.75,
+          73.73,
+          72.59
+        ],
+        "sessionsDuringFilterMs": [
+          2.57,
+          1.193,
+          1.5,
+          1.271,
+          1.04,
+          1.055,
+          1.154,
+          1.447,
+          1.33
+        ],
+        "coldReadyMs": [
+          55.67,
+          50.06,
+          49.84
+        ],
+        "coldPageMs": [
+          3.455,
+          3.117,
+          2.465
+        ],
+        "coldRssMiB": [
+          39.81,
+          39.45,
+          40.67
+        ],
+        "restartReadyMs": [
+          49.9,
+          43.02,
+          43.02
+        ],
+        "restartPageMs": [
+          3.128,
+          2.905,
+          2.719
+        ],
+        "restartRssMiB": [
+          27.28,
+          27.17,
+          27.05
+        ],
+        "appendedReadyMs": [
+          43.25,
+          42.73,
+          43.31
+        ],
+        "appendedPageMs": [
+          3.597,
+          2.56,
+          2.574
+        ],
+        "appendedRssMiB": [
+          33.22,
+          31.78,
+          32.98
+        ],
+        "stateMiB": [
+          1.22,
+          1.22,
+          1.22
+        ],
+        "firstContentPaintMs": [
+          40,
+          36,
+          40
+        ],
+        "firstListFramesMs": [
+          1555.9,
+          1489.9,
+          1549.7
+        ],
+        "firstResourceKiB": [
+          4399,
+          4399,
+          4399
+        ],
+        "firstChromiumRssMiB": [
+          613.72,
+          608.91,
+          613.63
+        ],
+        "reloadContentPaintMs": [
+          20,
+          20,
+          20
+        ],
+        "reloadListFramesMs": [
+          1290.6,
+          1249.6,
+          1316.6
+        ],
+        "reloadResourceKiB": [
+          1,
+          1,
+          1
+        ],
+        "reloadChromiumRssMiB": [
+          614.83,
+          680.55,
+          615.84
+        ],
+        "searchFramesMs": [
+          308.1,
+          285.1,
+          325.9
+        ],
+        "nativeRssMiB": [
+          178.2,
+          180.75,
+          180.31
+        ]
+      },
+      "checks": {
+        "remote": {
+          "count": 10000,
+          "rows": 423,
+          "tokens": 11200000,
+          "cost": 23.625
+        },
+        "filter": {
+          "count": 5000,
+          "rows": 423,
+          "tokens": 5600000,
+          "cost": 8.875
+        },
+        "cold": {
+          "count": 160,
+          "rows": 8,
+          "tokens": 14336000,
+          "cost": 22.72
+        },
+        "restart": {
+          "count": 160,
+          "rows": 8,
+          "tokens": 14336000,
+          "cost": 22.72
+        },
+        "appended": {
+          "count": 160,
+          "rows": 8,
+          "tokens": 14337120,
+          "cost": 22.721775
+        }
+      },
+      "median": {
+        "remoteReadyMs": 140.11,
+        "remoteFirstPageMs": 6.739,
+        "remoteRssMiB": 73.11,
+        "repeatPageMs": 0.455,
+        "unchangedMs": 0.314,
+        "newSearchMs": 0.607,
+        "newFilterMs": 4.148,
+        "repeatFilterMs": 0.604,
+        "afterFiltersRssMiB": 73.73,
+        "sessionsDuringFilterMs": 1.271,
+        "coldReadyMs": 50.06,
+        "coldPageMs": 3.117,
+        "coldRssMiB": 39.81,
+        "restartReadyMs": 43.02,
+        "restartPageMs": 2.905,
+        "restartRssMiB": 27.17,
+        "appendedReadyMs": 43.25,
+        "appendedPageMs": 2.574,
+        "appendedRssMiB": 32.98,
+        "stateMiB": 1.22,
+        "firstContentPaintMs": 40,
+        "firstListFramesMs": 1549.7,
+        "firstResourceKiB": 4399,
+        "firstChromiumRssMiB": 613.63,
+        "reloadContentPaintMs": 20,
+        "reloadListFramesMs": 1290.6,
+        "reloadResourceKiB": 1,
+        "reloadChromiumRssMiB": 615.84,
+        "searchFramesMs": 308.1,
+        "nativeRssMiB": 180.31
+      }
+    }
+  },
+  "chromium": "156.0.8078.4"
+}

@@ -1,3 +1,0 @@
-# Direct Windows downloads must not require a separate VC++ redistributable.
-[target.x86_64-pc-windows-msvc]
-rustflags = ["-C", "target-feature=+crt-static"]

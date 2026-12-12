@@ -2,115 +2,73 @@
 
 [← README](../../README.md) · [Usage guide](../usage.md)
 
-Desktop clients: [build, runtime protocol and distribution](../desktop.md) · [platform verification](../desktop-verification.md).
+See [desktop builds and distribution](../desktop.md) for installation and platform details.
 
 [CI routing, caches and platform checks](ci.md) describes the shared validation pipeline and documentation-only pushes.
 
-## Prerequisites
+## Go and MyGo development
 
-- Rust stable.
-- Node.js 24+ and npm for the Svelte build.
-- On Windows: Visual Studio C++ Build Tools and the Windows SDK.
-
-These tools are needed to build from source. End users can run a downloaded native executable without them.
-
-## Build from source
+Use Go 1.27.3 from the repository root. The build compiles the shared UI for `js/wasm`, compresses it, copies the matching Go runtime loader, and embeds those assets in a single native executable. The first build needs access to the Go module proxy. The web loader contains no dashboard logic.
 
 ```bash
-git clone https://github.com/luyh7/codex-usage-dashboard.git
-cd codex-usage-dashboard
-npm ci --prefix web
-npm run build --prefix web
-cargo build --release --locked --bin codex-usage-dashboard
+go run ./tools/gobuild
+CGO_ENABLED=0 go test ./...
+CGO_ENABLED=0 go vet ./...
+GOOS=js GOARCH=wasm CGO_ENABLED=0 go vet ./cmd/browser ./internal/frontend
+go test -race ./internal/engine ./internal/frontend
 ```
 
-The Rust binary embeds `web/dist`. Build the frontend before running Cargo; a missing `web/dist/index.html` causes the native build to fail.
+On macOS run `go run ./tools/macosbundle` after the build to wrap the executable in a local ad hoc signed app. Use `-o` with a new destination for a second bundle. This is only for local development. On Windows use `$env:CGO_ENABLED = '0'` in PowerShell for the standard tests. The race detector needs cgo.
 
-Launch on macOS/Linux:
+The following commands start the desktop and HTTP modes respectively. Use an isolated state path for development. Each server prints its own address. Compare `--build-info` with `/api/health` when checking a build.
 
 ```bash
-./target/release/codex-usage-dashboard
+export COUSASH_CONFIG_DIR="$PWD/output/dev/state"
+mkdir -p output/dev/home/sessions
+go run ./tools/gobuild -run -- --codex-home "$PWD/output/dev/home"
+go run ./tools/gobuild -run -- --serve --port 0 --codex-home "$PWD/output/dev/home"
 ```
 
-On Windows, run `target\release\codex-usage-dashboard.exe`.
+Omitting `--codex-home` uses the configured sources, `CODEX_HOME` or `~/.codex`. The program reads active, archived and compressed rollouts. Its rebuildable local index lives under `go-index-v2` in the state directory. Imported snapshots and preferences use the 1.x state layout. Avoid concurrent configuration writes from multiple application versions. Full exports may contain local paths and prompts.
 
-The application serves the dashboard at [127.0.0.1:8765](http://127.0.0.1:8765/). Follow the repository's [development contract](../../AGENTS.md) when replacing a running worktree dashboard.
-
-## Project layout
-
-| Path | Purpose |
+| Path | Responsibility |
 | --- | --- |
-| `crates/usage-core` | Log reading, normalization, pricing, and usage accounting |
-| `crates/usage-server` | Local API, native launcher, snapshots, and embedded web assets |
-| `web` | Svelte dashboard |
-| `skills/codex-usage-dashboard` | Codex skill and runtime installation |
-| `bin` | npm installation entry |
-| `tools` | Release packaging and verification |
-| `docs` | Product design, implementation notes, and release documentation |
+| `main.go` | Startup, tray, local server and embedded assets |
+| `internal/engine` | Parsing, pricing, immutable indexes, query cache and HTTP API |
+| `internal/model` | Data shared by both builds |
+| `internal/frontend` | MyGo components, native HTTP, browser Fetch and initial HTML |
+| `internal/assets` | Embedded brand artwork, font subsets and licenses |
+| `assets/icons` | Tray and platform icons |
+| `webassets` | HTML template, boot script and generated browser artifacts |
+| `cmd/browser` | WebAssembly entry point |
+| `tools/gobuild` | Reproducible release build and build identity |
+| `internal/engine/prices-v1.json` | Shared historical prices |
 
-The current application uses Rust and Svelte. The classic interface and Python runtime have been removed.
+Use `go run ./tools/gobuild -os windows -arch amd64 -o dist/dashboard` to cross-compile. The executable supports `--once --json` and `--export-snapshot export.json.gz`. Pass `--redact` for a reduced sharing export. Use a new output file each time. See the [measurement report](../../benchmarks/mygo/README.md) for migration limits.
 
-## Checks
+The browser defaults to MyGo's software rasterizer on a 2D canvas. Use `?renderer=webgl` to try the WebGL path on a different GPU. The switch is scoped to the app's first canvas. Recheck both paths when updating MyGo. The desktop renderer is unchanged.
 
-Run the checks relevant to your changes:
+The native and web clients share the [Clear Mint](../design/clear-mint/README.md) layout, icons and interactions. The browser shows a read-only HTML preview while the canvas loads. Use the [UI contract](ui-contract.md) to check the rendered controls, keyboard navigation and tooltip placement. Use the shared MyGo controls for popups.
 
-```bash
-cargo fmt --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace --locked
-npm run check --prefix web
-npm test --prefix web
-node --test tools/release.test.mjs
-```
+The shared inspector requests `/api/v2/session?timeline=compact` with the selected ID and revision. The parallel arrays `times`, `event_models`, `deltas` and `totals` are in chronological order. The `costs` array contains uncached input, cached input, separately billed cache writes and output in USD. The usage records section reads ten events per request from `/api/v2/events`. More information requests `timeline=info` for the prompt, response preview, tool counts, pricing groups and CLI metadata. Session titles can contain excerpts of prompts. `timeline=true` continues to return complete event records. If the v2 local index or its delta is missing or fails checksum verification, the engine uses the source logs to recover. Back up imported snapshots and preferences separately.
 
-After application code changes, run an isolated dashboard from the current worktree and verify its build identity and URL as required by [AGENTS.md](../../AGENTS.md).
+See the [second performance comparison](../../benchmarks/mygo/round2/README.md) for browser, service, desktop and build measurements.
 
-For WSL source changes, run `node tools/verify_wsl_on_demand.mjs` on Windows after building the native executable (or pass its path). This uses synthetic logs and a nonexistent distribution to check startup, Settings, forced refresh, local updates, restart, and the network polling interval without launching WSL. Core regression tests additionally check that cached history, titles, and tier pricing survive a paused source, source-list changes (including reassigned IDs and older cached configurations), and restart, then resume without duplicate sessions.
+## Packaging and checks
 
-Python is used only by optional historical differential checks in `tools/`, `tests/`, and `benchmarks/`. Their oracle is loaded from pinned Git history into a temporary directory; it is not an application backend. Release CI runs the differential check on each supported platform.
-
-## Package and verify a native release
-
-Build and package the current platform:
+Node.js is used by the skill installer, release scripts and integration tests. CI uses Node 24. These scripts use built-in modules and do not require an npm dependency install. The dashboard build and runtime need no Node.js installation.
 
 ```bash
-node tools/package_release.mjs
+npm run validate
+node --test tools/security.test.mjs
+node tools/package_release.mjs --skip-build --desktop
+node tools/verify_native.mjs
 ```
 
-Install that local artifact without downloading a published release:
-
-```bash
-node bin/install.js --runtime-manifest dist/release/manifest.json --offline
-```
-
-Verify both installation routes on port 8765 and restore the worktree dashboard:
-
-```bash
-node tools/verify_native.mjs --replace-worktree
-```
-
-The verifier uses an empty PATH for launch, export, and stop to check that the native runtime does not invoke Python or Node.
-
-The installed skill contains:
-
-```text
-SKILL.md
-native.json
-scripts/install_runtime.mjs
-runtime/codex-usage-dashboard
-runtime/manifest.json
-```
-
-The runtime filename ends in `.exe` on Windows. Runtime downloads use the version declared in `native.json`, with SHA256 and build-identity verification.
-
-See [release and rollback](../implementation/release-and-rollback.md), the [1.0.1 release checklist](../releases/prepare-1.0.1.md), and the [1.0.1 release notes](../releases/v1.0.1.md).
+Run the Go build first. Omit `--desktop` for a CLI-only local manifest. Desktop packaging requires native tools on each host, as described in [CI](ci.md). The verifier installs into a temporary Codex home, runs the installed executable without interpreters on PATH, checks the WebAssembly, requests a fixture total, repeats installation and rejects a corrupt candidate. Set `PLAYWRIGHT_MODULE` to the absolute path of Playwright's `index.mjs` and `CHROMIUM_PATH` to a Chromium executable for an additional browser check. Linux CI runs this check using a temporary Playwright installation. Compatibility samples are in `internal/engine/testdata`.
 
 ## Design and screenshots
 
-[Clear Mint](../design/clear-mint/README.md) is the visual reference. UI requirements and acceptance checks live in the [UI contract](ui-contract.md). README brand assets reuse the approved Soft-A SVGs.
+Use the [Clear Mint references](../design/README.md) and [UI contract](ui-contract.md). Use synthetic data for screenshots. To run Chromium against isolated sample data, see the [benchmark instructions](../../benchmarks/mygo/cleanup/README.md) and set `SAVE_SCREENSHOTS=1`. The local benchmark writes images under `output/verification`.
 
-The README screenshots were rendered from the Svelte production build using the repository's synthetic [Clear Mint fixture](../../tools/fixtures/clear_mint.mjs). They show demo data, not a user's Codex history. The English image uses translated fixture titles; the Chinese image retains the original titles.
-
-The light and dark README covers adapt the branding to GitHub's background. They do not represent separate application themes.
-
-Store UI verification captures under `output/verification/`, preserving the original design images. Earlier screenshot/layout scripts and browser dependency overrides are listed in the [design record](../design/clear-mint/history.md#早期验收素材).
+The Go build embeds checked-in fonts. To refresh the subsets after adding glyphs, supply the three original Clear Mint WOFF2 faces to `python3 tools/subset_dashboard_fonts.py DIRECTORY` with `fonttools[woff]` installed. The source faces can be extracted from the Git history with `git archive a7f422d web/src/assets/fonts | tar -x -C output` after creating `output`. Pass `output/web/src/assets/fonts` to the script. Keep the licenses with the subsets.

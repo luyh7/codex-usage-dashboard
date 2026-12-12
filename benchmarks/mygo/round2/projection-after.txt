@@ -1,0 +1,27 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/luyh7/codex-usage-dashboard/internal/engine
+cpu: Apple M1 Max
+BenchmarkLogRefresh/cold-10         	      25	  13162927 ns/op	10663150 B/op	   32482 allocs/op
+BenchmarkLogRefresh/cold-10         	      25	  13130335 ns/op	10693230 B/op	   32452 allocs/op
+BenchmarkLogRefresh/cold-10         	      25	  13162827 ns/op	10718120 B/op	   32458 allocs/op
+BenchmarkLogRefresh/idle-10         	      25	    529737 ns/op	  151108 B/op	    1509 allocs/op
+BenchmarkLogRefresh/idle-10         	      25	    734575 ns/op	  150993 B/op	    1509 allocs/op
+BenchmarkLogRefresh/idle-10         	      25	    484210 ns/op	  151345 B/op	    1509 allocs/op
+BenchmarkLogRefresh/append-10       	      25	   1274207 ns/op	  457881 B/op	    1759 allocs/op
+BenchmarkLogRefresh/append-10       	      25	   1321213 ns/op	  457897 B/op	    1759 allocs/op
+BenchmarkLogRefresh/append-10       	      25	   1386408 ns/op	  457871 B/op	    1759 allocs/op
+BenchmarkLogRefresh/appendIndexed-10         	      25	   1249628 ns/op	  460967 B/op	    1759 allocs/op
+BenchmarkLogRefresh/appendIndexed-10         	      25	   1319477 ns/op	  457916 B/op	    1758 allocs/op
+BenchmarkLogRefresh/appendIndexed-10         	      25	   1384945 ns/op	  455223 B/op	    1758 allocs/op
+BenchmarkProjection/all-10                   	      25	   1771928 ns/op	  690188 B/op	    3538 allocs/op
+BenchmarkProjection/all-10                   	      25	   1717483 ns/op	  690184 B/op	    3538 allocs/op
+BenchmarkProjection/all-10                   	      25	   1709080 ns/op	  690184 B/op	    3538 allocs/op
+BenchmarkProjection/filtered-10              	      25	   1124247 ns/op	  562112 B/op	    3038 allocs/op
+BenchmarkProjection/filtered-10              	      25	   1105047 ns/op	  562112 B/op	    3038 allocs/op
+BenchmarkProjection/filtered-10              	      25	   1054332 ns/op	  562112 B/op	    3038 allocs/op
+BenchmarkProjection/one-10                   	      25	    138497 ns/op	     952 B/op	      13 allocs/op
+BenchmarkProjection/one-10                   	      25	    132378 ns/op	     952 B/op	      13 allocs/op
+BenchmarkProjection/one-10                   	      25	    133053 ns/op	     952 B/op	      13 allocs/op
+PASS
+ok  	github.com/luyh7/codex-usage-dashboard/internal/engine	2.399s
