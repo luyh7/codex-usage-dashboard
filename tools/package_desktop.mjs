@@ -11,6 +11,14 @@ export async function packageDesktop(root, binary, version, dest) {
       const app = path.join(tmp, 'Codex Usage Dashboard MyGo.app');
       run('go', ['run', './tools/macosbundle', '-o', app]);
       run('codesign', ['--verify', '--strict', app]);
+      // Tauri strips the top-level .app directory during extraction.
+      execFileSync(
+        '/usr/bin/tar',
+        ['-czf', dest.replace(/\.dmg$/, '.app.tar.gz'), '-C', tmp, path.basename(app)],
+        {
+          env: { ...process.env, COPYFILE_DISABLE: '1' },
+        },
+      );
       await symlink('/Applications', path.join(tmp, 'Applications'));
       run('hdiutil', [
         'create',

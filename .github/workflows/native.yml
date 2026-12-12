@@ -46,10 +46,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - uses: actions/download-artifact@v4
+      - uses: actions/setup-go@v6
         with:
-          name: release-candidate
-          path: dist/publish
+          go-version-file: go.mod
       - name: Verify tag belongs to main
         run: |
           [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
@@ -58,12 +57,14 @@ jobs:
           git merge-base --is-ancestor HEAD origin/main
         env:
           RELEASE_TAG: ${{ github.ref_name }}
-      - name: Publish the checked candidate to the matching draft
+      - name: Verify offline signatures before publishing a draft or checking a reissue
         run: |
-          test "$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)" = true
+          gh release download "$RELEASE_TAG" -D dist/publish
           (cd dist/publish && sha256sum --check SHA256SUMS)
-          gh release upload "$RELEASE_TAG" dist/publish/* --clobber
-          gh release edit "$RELEASE_TAG" --draft=false --latest
+          go run ./tools/signupdates -verify dist/publish
+          if [[ "$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)" == true ]]; then
+            gh release edit "$RELEASE_TAG" --draft=false --latest
+          fi
         env:
           RELEASE_TAG: ${{ github.ref_name }}
           GH_TOKEN: ${{ github.token }}

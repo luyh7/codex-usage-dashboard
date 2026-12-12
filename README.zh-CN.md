@@ -32,7 +32,7 @@
 
 ## 快速开始
 
-可直接下载[桌面安装包或命令行程序](https://github.com/luyh7/codex-usage-dashboard/releases/latest)。从 1.x 升级时，请先退出旧版，再手动安装 2.0。
+可直接下载[桌面安装包或命令行程序](https://github.com/luyh7/codex-usage-dashboard/releases/latest)。1.1.1～1.1.5 和重发的 2.0.0 可在「设置 → 客户端 → 检查更新」中升级。1.0.1、1.1.0 和首批 2.0.0 用户请手动安装一次。
 
 ### 从当前源码运行 Go 版
 

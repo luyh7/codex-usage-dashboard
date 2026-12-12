@@ -84,6 +84,23 @@ jobs:
             "${env:ProgramFiles(x86)}/NSIS" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
           }
       - run: node tools/package_release.mjs --skip-build --desktop
+      - name: Test bundle replacement and rollback
+        if: runner.os == 'macOS'
+        run: |
+          export CUD_TEST_ARCHIVE="$(echo "$PWD"/dist/release/*.app.tar.gz)"
+          go test -count=1 -run TestPackageSwap ./internal/updates
+      - name: Exercise the Windows update installer twice
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $installer = (Get-Item dist/release/*-setup.exe).FullName
+          $testDir = Join-Path $env:RUNNER_TEMP "MyGo test install"
+          foreach ($i in 1..2) {
+            $proc = Start-Process $installer -ArgumentList "/S /UPDATE /D=$testDir" -Wait -PassThru
+            if ($proc.ExitCode -ne 0) { throw "Installer failed" }
+            $file = Join-Path $testDir 'codex-usage-dashboard.exe'
+            if ((Get-FileHash $file).Hash -ne (Get-FileHash dist/codex-usage-dashboard.exe).Hash) { throw "Installed binary mismatch" }
+          }
       - name: Prepare Chromium check for the installed client
         if: runner.os == 'Linux'
         run: |

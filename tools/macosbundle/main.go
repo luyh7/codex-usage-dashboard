@@ -55,6 +55,10 @@ func bundle(dst string) error {
 			return err
 		}
 	}
+	// Tauri restarts the original path after it replaces the bundle.
+	if err := os.Symlink("codex-usage-dashboard", filepath.Join(contents, "MacOS", "cousash-desktop")); err != nil {
+		return err
+	}
 	version, _, _ := strings.Cut(model.DashboardVersion, "-")
 	plist := strings.Replace(info, "VERSION", version, 1)
 	if err := os.WriteFile(filepath.Join(contents, "Info.plist"), []byte(plist), 0644); err != nil {

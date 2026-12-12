@@ -44,6 +44,11 @@ if (args.includes('--desktop')) {
   await packageDesktop(root, binary, version, path.join(output, name));
   entry.desktop = { file: name, sha256: await hash(name) };
   files.push(entry.desktop);
+  if (key.startsWith('darwin-')) {
+    const file = name.replace(/\.dmg$/, '.app.tar.gz');
+    entry.update = { file, sha256: await hash(file) };
+    files.push(entry.update);
+  }
 }
 await writeFile(path.join(output, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
 await writeFile(path.join(output, 'SHA256SUMS'), files.map((e) => e.sha256 + '  ' + e.file + '\n').join(''));

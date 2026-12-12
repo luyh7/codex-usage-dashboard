@@ -21,6 +21,10 @@ async function fixture(t) {
     const sha256 = createHash('sha256').update(bytes).digest('hex');
     const file = nativeAssetName(version, key);
     const desktop = { file: desktopAssetName(version, key), sha256 };
+    const update = key.startsWith('darwin-')
+      ? { file: desktop.file.replace(/\.dmg$/, '.app.tar.gz'), sha256 }
+      : undefined;
+    if (update) await writeFile(path.join(dir, update.file), bytes);
     await writeFile(path.join(dir, desktop.file), bytes);
     await writeFile(path.join(dir, file), bytes);
     await writeFile(
@@ -29,7 +33,7 @@ async function fixture(t) {
         version,
         protocol_version: 1,
         ui: 'mygo',
-        platforms: { [key]: { file, sha256, build_id: sha256, desktop } },
+        platforms: { [key]: { file, sha256, build_id: sha256, desktop, update } },
       }),
     );
   }
@@ -40,7 +44,7 @@ test('assemble all supported platforms and checksums without publishing', async 
   const { input, output, version } = await fixture(t);
   const manifest = await mergeRelease(input, output, `v${version}`);
   assert.deepEqual(Object.keys(manifest.platforms).sort(), [...platforms].sort());
-  assert.equal((await readdir(output)).length, platforms.length * 2 + 2);
+  assert.equal((await readdir(output)).length, platforms.length * 2 + 4);
   for (const entry of Object.values(manifest.platforms)) {
     assert.equal(
       createHash('sha256')

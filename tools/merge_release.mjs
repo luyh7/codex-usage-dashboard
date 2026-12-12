@@ -9,7 +9,7 @@ import { nativeAssetName, desktopAssetName } from './release-names.mjs';
 
 export async function mergeRelease(input, output, tag) {
   const { version } = await checkRelease(tag);
-  const combined = { version, protocol_version: 1, ui: 'mygo', platforms: {} };
+  const combined = { version, commit: process.env.GITHUB_SHA, protocol_version: 1, ui: 'mygo', platforms: {} };
   const artifacts = [];
   async function walk(dir) {
     for (const entry of await readdir(dir, { withFileTypes: true })) {
@@ -25,10 +25,16 @@ export async function mergeRelease(input, output, tag) {
           assert(!combined.platforms[key], `Duplicate platform: ${key}`);
           assert.match(value.build_id, /^[a-f0-9]{64}$/, 'Invalid build identity');
           assert(value.desktop, 'Missing desktop package');
-          for (const [entry, expected] of [
+          const desktop = desktopAssetName(version, key);
+          const files = [
             [value, nativeAssetName(version, key)],
-            [value.desktop, desktopAssetName(version, key)],
-          ]) {
+            [value.desktop, desktop],
+          ];
+          if (key.startsWith('darwin-')) {
+            assert(value.update, 'Missing Mac updater archive');
+            files.push([value.update, desktop.replace(/\.dmg$/, '.app.tar.gz')]);
+          }
+          for (const [entry, expected] of files) {
             assert.match(entry.sha256, /^[a-f0-9]{64}$/, 'Invalid checksum');
             assert.equal(entry.file, expected, 'Invalid artifact filename');
             const source = path.join(dir, entry.file);

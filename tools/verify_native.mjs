@@ -48,6 +48,22 @@ await verify(entry);
 if (published || entry.desktop) {
   assert.equal(entry.desktop.file, desktopAssetName(version, key));
   await verify(entry.desktop);
+  if (key.startsWith('darwin-')) {
+    assert.equal(entry.update.file, entry.desktop.file.replace(/\.dmg$/, '.app.tar.gz'));
+    await verify(entry.update);
+  }
+  if (published) {
+    const feed = await asset('latest.json');
+    const update = entry.update || entry.desktop;
+    const platform = key.replace('-arm64', '-aarch64').replace('-x64', '-x86_64');
+    const info = JSON.parse(feed);
+    assert.equal(info.version, version);
+    assert.equal(info.platforms[platform].url, release + update.file);
+    assert(sums.includes(sha(feed) + '  latest.json'));
+    const sig = await asset(update.file + '.sig');
+    assert(sums.includes(sha(sig) + '  ' + update.file + '.sig'));
+    assert.equal(info.platforms[platform].signature, sig.toString().trim());
+  }
 }
 
 await mkdir(path.join(root, 'output'), { recursive: true });

@@ -32,7 +32,7 @@
 
 ## Quick start
 
-Download the [desktop installer or CLI](https://github.com/luyh7/codex-usage-dashboard/releases/latest). To upgrade from 1.x, quit the old client and install 2.0 manually.
+Download the [desktop installer or CLI](https://github.com/luyh7/codex-usage-dashboard/releases/latest). Use **Settings → Desktop → Check for updates** on 1.1.1–1.1.5 or the reissued 2.0 client. For 1.0.1, 1.1.0 and the first 2.0.0 build, install the new package once.
 
 ### Build the Go client from source
 
