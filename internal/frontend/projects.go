@@ -72,8 +72,15 @@ func (c *screen) ensureGroup(st *projectState) {
 }
 func (c *screen) fetchGroup(key string, all bool) {
 	st := c.opened[key]
-	if st == nil || !st.open || st.busy {
+	if st == nil || !st.open {
 		return
+	}
+	if st.busy {
+		// An explicit expansion takes priority over an automatic preview.
+		if !all || st.loaded || st.allRequested {
+			return
+		}
+		st.stop()
 	}
 	if st.loaded && (!all || len(st.groups) == st.total) {
 		if all {
@@ -85,9 +92,10 @@ func (c *screen) fetchGroup(key string, all bool) {
 	ctx, stop := context.WithTimeout(context.Background(), 60*time.Second)
 	st.stop = stop
 	st.busy = true
+	st.allRequested = all
 	wasFailed := st.failed
 	st.failed = false
-	if st.loaded || wasFailed {
+	if st.loaded || wasFailed || all && !st.all {
 		c.rebuild()
 	}
 	limit := "5"
@@ -125,7 +133,7 @@ func (c *screen) fetchGroup(key string, all bool) {
 			} else {
 				st.groups = items
 				st.total = page.Total
-				st.all = all
+				st.all = all && st.allRequested
 				st.loaded = true
 			}
 			c.rebuild()

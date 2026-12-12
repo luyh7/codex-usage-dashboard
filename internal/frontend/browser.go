@@ -245,7 +245,7 @@ func (c *screen) browser(m viewport) {
 				}
 				if r.Action == "projects" || r.Action == "more" || r.Action == "less" || r.Action == "retry" {
 					ui.Row().Style(s.Width(s.Fill), s.Height(h), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-						ui.Button(r.Title).Style(control, small).Disabled(c.opened[r.Key] != nil && c.opened[r.Key].busy).OnClick(func() { c.act(r) })
+						ui.Button(r.Title).Style(control, small).Disabled(r.Disabled).OnClick(func() { c.act(r) })
 					})
 					return
 				}

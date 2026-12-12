@@ -73,7 +73,14 @@ func main() {
 		}))
 	}
 	id := fmt.Sprintf("%x", h.Sum(nil))
-	build(*target, *arch, *out, ".", "-X main.buildID="+id+" -X github.com/egoist/mygo.production=1")
+	ld := "-X main.buildID=" + id + " -X github.com/egoist/mygo.production=1"
+	if *target == "windows" {
+		// Link the same sources twice. Command shells must wait for the CLI,
+		// while Explorer and the installer must never allocate a console.
+		build(*target, *arch, strings.TrimSuffix(*out, ".exe")+"-cli.exe", ".", ld)
+		ld += " -H=windowsgui"
+	}
+	build(*target, *arch, *out, ".", ld)
 	fmt.Println(*out, id)
 	if *run {
 		path, e := filepath.Abs(*out)

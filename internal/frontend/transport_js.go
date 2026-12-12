@@ -54,8 +54,11 @@ func send(ctx context.Context, endpoint, method, token, typ string, body []byte,
 	b := make([]byte, raw.Length())
 	js.CopyBytesToGo(b, raw)
 	if code != 200 {
-		var msg struct{ Error string }
+		var msg struct{ Error, Code string }
 		if json.Unmarshal(b, &msg) == nil && msg.Error != "" {
+			if code == 503 && msg.Code == "index_loading" {
+				return errIndexLoading
+			}
 			return errors.New(msg.Error)
 		}
 		return errors.New(r.Get("statusText").String())

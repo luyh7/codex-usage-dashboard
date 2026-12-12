@@ -46,14 +46,12 @@ if __name__ == "__main__":
     parser.add_argument("source", type=Path)
     args = parser.parse_args()
     OUTPUT.mkdir(exist_ok=True)
-    # User-supplied text falls back to system fonts.
-    files = [p for p in Path("internal/frontend").glob("*.go")
-             if not p.name.endswith("_test.go")]
-    files.append(Path("internal/frontend/zones.txt"))
-    text = "".join(p.read_text(encoding="utf-8") for p in files)
     latin = set(range(0x20, 0x250)) | set(range(0x2000, 0x2070)) | {0x2212}
-    cjk = {ord(c) for c in text if ord(c) > 0x2E80}
-    cjk.update(range(0x3000, 0x3040))
-    cjk.update((0xFF0C, 0xFF1A, 0xFF08, 0xFF09))
+    # Session titles and prompts use many more characters than the UI labels.
+    # Keep the original Dashboard Sans CJK coverage for both weights.
     for face in FACES:
-        save_subset(args.source, *face, latin if face[0] == "inter-variable" else cjk)
+        chars = latin
+        if face[0] != "inter-variable":
+            with TTFont(args.source / (face[0] + ".woff2")) as font:
+                chars = {cp for cp in font.getBestCmap() if cp >= 0x2E80}
+        save_subset(args.source, *face, chars)

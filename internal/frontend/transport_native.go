@@ -30,8 +30,11 @@ func send(ctx context.Context, endpoint, method, token, typ string, body []byte,
 		return nil
 	}
 	if r.StatusCode != 200 {
-		var msg struct{ Error string }
+		var msg struct{ Error, Code string }
 		json.NewDecoder(r.Body).Decode(&msg)
+		if r.StatusCode == 503 && msg.Code == "index_loading" {
+			return errIndexLoading
+		}
 		return errors.New(cmp.Or(msg.Error, r.Status))
 	}
 	if out == nil {

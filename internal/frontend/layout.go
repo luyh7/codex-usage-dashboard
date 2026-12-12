@@ -157,6 +157,37 @@ func (c *screen) layout() {
 	})
 	c.dialogs()
 }
+func (c *screen) loadingDashboard(m viewport, space int) {
+	// Match the metric grid so the list stays in place when the first page arrives.
+	h, gap := metricSize(m)
+	card := func(weight float32, hero bool) {
+		bg, tint := paper, hair
+		if hero {
+			bg, tint = highlight, s.Hex("#cdeee1")
+		}
+		ui.Column().Style(panel, flex, s.Grow(weight), s.Padding(16), s.Background(bg), s.Gap(14)).Children(func() {
+			for i, w := range []int{54, 84} {
+				ui.Box().Style(s.Width(w), s.MaxWidth(s.Fill), s.Height(11+10*i), s.Radius(5), s.Background(tint))
+			}
+		})
+	}
+	row := func(draw func()) {
+		ui.Row().Style(s.Height(h), s.NoShrink(true), s.Gap(gap), s.Align(s.Stretch)).Children(draw)
+	}
+	if m.dual {
+		row(func() { card(1.9, true); card(1, false); card(.98, false); card(1.03, false) })
+	} else {
+		row(func() { card(1.4, true); card(1, false) })
+		ui.Box().Style(s.Height(gap), s.NoShrink(true))
+		row(func() { card(1.4, false); card(1, false) })
+	}
+	label := c.word("正在读取用量…", "Loading usage…")
+	ui.Column().Style(panel, fillY, s.MarginTop(space), s.Align(s.Center), s.Justify(s.Center), s.Gap(14)).Children(func() {
+		ui.Spinner().Label(label).Style(s.Width(32), s.Height(32), s.TextColor(mint))
+		ui.Text(label).Style(small, s.FontSize(14))
+	})
+}
+
 func (c *screen) dashboard(m viewport) {
 	top, left, right, space := 26, 28, 23, 20
 	if !m.full {
@@ -176,18 +207,22 @@ func (c *screen) dashboard(m viewport) {
 			gapTop = 12
 		}
 		ui.Box().Style(s.Height(gapTop), s.NoShrink(true))
-		ui.Dynamic(func() { c.metrics(*c.summary.Get(), m) })
-		ui.Row().Style(fillY, s.Align(s.Stretch), s.MarginTop(space), s.Gap(14)).Children(func() {
-			c.browser(m)
-			if m.dual {
-				ui.Dynamic(func() {
-					if d := c.detail.Get(); d != nil {
-						c.inspector(d, false)
-					} else {
-						c.emptyDetail()
-					}
-				})
-			}
+		ui.Show(c.startup.Get, func() {
+			c.loadingDashboard(m, space)
+		}, func() {
+			ui.Dynamic(func() { c.metrics(*c.summary.Get(), m) })
+			ui.Row().Style(fillY, s.Align(s.Stretch), s.MarginTop(space), s.Gap(14)).Children(func() {
+				c.browser(m)
+				if m.dual {
+					ui.Dynamic(func() {
+						if d := c.detail.Get(); d != nil {
+							c.inspector(d, false)
+						} else {
+							c.emptyDetail()
+						}
+					})
+				}
+			})
 		})
 		ui.Row().Style(s.Height(36), s.NoShrink(true), s.Gap(6), s.Align(s.Center)).Children(func() {
 			icon("shield", 14, faded)

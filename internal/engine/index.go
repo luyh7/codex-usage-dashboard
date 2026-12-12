@@ -13,9 +13,7 @@ import (
 	"log"
 	"maps"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -82,29 +80,7 @@ func ConfigDir() string {
 }
 func device(root string) Device {
 	hostname, _ := os.Hostname()
-	prefix, identity := "linux", ""
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	switch runtime.GOOS {
-	case "darwin":
-		prefix = "mac"
-		b, _ := exec.CommandContext(ctx, "ioreg", "-rd1", "-c", "IOPlatformExpertDevice").Output()
-		if m := regexp.MustCompile(`"IOPlatformUUID"\s*=\s*"([^"]+)"`).FindSubmatch(b); m != nil {
-			identity = string(m[1])
-		}
-	case "windows":
-		prefix = "win"
-		b, _ := exec.CommandContext(ctx, "reg", "query", `HKLM\SOFTWARE\Microsoft\Cryptography`, "/v", "MachineGuid").Output()
-		if m := regexp.MustCompile(`MachineGuid\s+REG_\w+\s+([^\r\n]+)`).FindSubmatch(b); m != nil {
-			identity = string(m[1])
-		}
-	default:
-		b, _ := os.ReadFile("/etc/machine-id")
-		identity = string(b)
-		if os.Getenv("WSL_DISTRO_NAME") != "" {
-			prefix = "wsl"
-		}
-	}
+	prefix, identity := machineIdentity()
 	if identity == "" {
 		var seed struct{ Seed string }
 		readJSON(filepath.Join(root, "device-seed.json"), &seed)

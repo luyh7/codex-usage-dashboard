@@ -6,7 +6,7 @@ Go 2.0 版的桌面、命令行和浏览器界面来自同一份程序。正式�
 
 ## 本地运行与打包
 
-在仓库根目录使用 `go.mod` 指定的 Go 版本运行 `go run ./tools/gobuild`。直接打开 `dist` 下的程序，即可使用桌面版。在 macOS 上还可以用 `go run ./tools/macosbundle` 创建本地应用。默认输出路径已存在时，用 `-o` 另选新路径。
+在仓库根目录使用 `go.mod` 指定的 Go 版本运行 `go run ./tools/gobuild`。Windows 下双击 `dist/codex-usage-dashboard.exe` 打开桌面版，在终端中使用 `dist/codex-usage-dashboard-cli.exe`。在 macOS 上还可以用 `go run ./tools/macosbundle` 创建本地应用。默认输出路径已存在时，用 `-o` 另选新路径。
 
 在目标系统构建后运行 `node tools/package_release.mjs --skip-build --desktop`，再用 `node tools/verify_native.mjs` 核对安装文件和运行结果。输出位于 `dist/release`。
 
@@ -24,7 +24,7 @@ Go 2.0 版的桌面、命令行和浏览器界面来自同一份程序。正式�
 
 ## 更新与回退
 
-Windows x64 和 Apple Silicon Mac 的 1.1.1～1.1.5 可在「设置 → 客户端 → 检查更新」中升级。Windows 会安装独立的 MyGo 入口，保留旧版程序。Mac 会替换原应用。1.0.1、1.1.0 和首批 2.0.0 需要手动换装一次。如果检查更新只提示查看发布页，说明仍在使用首批 2.0.0。
+Windows x64 和 Apple Silicon Mac 的 1.1.1～1.1.5 可在「设置 → 客户端 → 检查更新」中升级。Windows 安装向导沿用原安装目录，覆盖更新并保留配置。如果同时装过 1.x 和带 MyGo 后缀的 2.0，安装完成后只保留一个 Codex Usage Dashboard 入口。Mac 会替换原应用。1.0.1、1.1.0 和首批 2.0.0 需要手动换装一次。如果检查更新只提示查看发布页，说明仍在使用首批 2.0.0。
 
 重发版通过同一入口检查更新。发现更高的稳定版本后，点击「下载并安装」。应用会检查签名、文件名和版本。Windows 和 macOS 安装后重新启动，macOS 需要从可写位置的 .app 启动。Linux 使用 pkexec 调用 dpkg，需要系统授权，安装后请重新启动应用。检查失败时可以重试或从发布页下载。
 

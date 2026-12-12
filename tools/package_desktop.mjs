@@ -36,6 +36,7 @@ export async function packageDesktop(root, binary, version, dest) {
       run('makensis', [
         '/V2',
         '/DBINARY=' + binary,
+        '/DVERSION=' + version,
         '/DOUTPUT=' + dest,
         '/DICON=' + path.join(root, 'assets/icons/icon.ico'),
         path.join(root, 'tools/windows.nsi'),

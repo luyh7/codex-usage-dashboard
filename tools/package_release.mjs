@@ -22,7 +22,8 @@ if (process.env.RELEASE_PLATFORM)
   assert.equal(key, process.env.RELEASE_PLATFORM, 'Runner architecture mismatch');
 if (!args.includes('--skip-build'))
   execFileSync('go', ['run', './tools/gobuild'], { cwd: root, stdio: 'inherit' });
-const binary = path.join(root, 'dist', binaryName());
+const desktop = path.join(root, 'dist', binaryName());
+const binary = process.platform === 'win32' ? desktop.replace(/\.exe$/, '-cli.exe') : desktop;
 const info = JSON.parse(execFileSync(binary, ['--build-info'], { encoding: 'utf8' }));
 assert.equal(info.ui, 'mygo');
 assert.equal(info.implementation, 'go');
@@ -41,7 +42,17 @@ const manifest = { version, protocol_version: 1, ui: info.ui, platforms: { [key]
 const files = [entry];
 if (args.includes('--desktop')) {
   const name = desktopAssetName(version, key);
-  await packageDesktop(root, binary, version, path.join(output, name));
+  if (desktop !== binary) {
+    const gui = JSON.parse(execFileSync(desktop, ['--build-info'], { encoding: 'utf8' }));
+    assert.deepEqual(gui, info, 'Windows desktop and CLI must be built together');
+    // The PE subsystem controls whether Explorer allocates a console.
+    for (const [file, subsystem] of [[desktop, 2], [binary, 3]]) {
+      const pe = await readFile(file);
+      const header = pe.readUInt32LE(0x3c);
+      assert.equal(pe.readUInt16LE(header + 92), subsystem, 'Wrong Windows subsystem: ' + file);
+    }
+  }
+  await packageDesktop(root, desktop, version, path.join(output, name));
   entry.desktop = { file: name, sha256: await hash(name) };
   files.push(entry.desktop);
   if (key.startsWith('darwin-')) {

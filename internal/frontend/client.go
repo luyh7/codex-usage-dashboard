@@ -4,6 +4,7 @@ package frontend
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"net/url"
 	"strconv"
@@ -17,23 +18,25 @@ import (
 	. "github.com/luyh7/codex-usage-dashboard/internal/model"
 )
 
+var errIndexLoading = errors.New("index loading")
+
 type item struct {
 	ID, Title, Key, Action, Activity, Env string
 	Level                                 int
-	Open, Last, EndGroup                  bool
+	Open, Last, EndGroup, Disabled        bool
 	Session                               *Session
 	Total                                 Totals
 	pending                               *projectState
 }
 type projectState struct {
-	key            string
-	queued, failed bool
-	groups         []Group
-	total          int
-	busy           bool
-	open           bool
-	loaded, all    bool
-	stop           context.CancelFunc
+	key                       string
+	queued, failed            bool
+	groups                    []Group
+	total                     int
+	busy                      bool
+	open                      bool
+	loaded, all, allRequested bool
+	stop                      context.CancelFunc
 }
 type screen struct {
 	nav                              navigation
@@ -60,6 +63,7 @@ type screen struct {
 	detailVersion                    int
 	search                           *ui.Signal[string]
 	rows                             *ui.Signal[[]item]
+	startup                          *ui.Signal[bool]
 	summary                          *ui.Signal[*Summary]
 	detail                           *ui.Signal[*Inspection]
 	pendingImport                    []byte
@@ -110,6 +114,7 @@ func start(parent context.Context, base, params, dir string) {
 		}
 	})
 	c.models = ui.NewSignalFunc([]string(nil), sameModels)
+	c.startup = ui.NewSignal(true)
 	c.motion.init(c.showModels)
 	c.layout()
 	c.watchNavigation()
@@ -119,6 +124,7 @@ func start(parent context.Context, base, params, dir string) {
 		c.host.Post(func() {
 			if err != nil {
 				reveal()
+				c.startup.Set(false)
 				c.status.Set(err.Error())
 				return
 			}
@@ -245,8 +251,20 @@ func fetchPage[T any](c *screen, ctx context.Context, path string, seq int, quie
 			return
 		}
 		c.busy = false
+		if errors.Is(err, errIndexLoading) {
+			// Keep the first frame animated while the log index is warming up.
+			// A later navigation or poll supersedes this retry.
+			reveal()
+			c.host.After(400*time.Millisecond, func() {
+				if seq == c.version {
+					c.fetch(quiet, false)
+				}
+			})
+			return
+		}
 		if err != nil {
 			reveal()
+			c.startup.Set(false)
 			c.status.Set(err.Error())
 			return
 		}
@@ -274,6 +292,7 @@ func fetchPage[T any](c *screen, ctx context.Context, path string, seq int, quie
 		accept(page.Items)
 		c.rangeInfo.Set(result.Period)
 		c.motion.update(page.Summary)
+		c.startup.Set(false)
 		c.summary.Set(&page.Summary)
 		c.total.Set(page.Total)
 		c.offset.Set(page.Offset)
@@ -388,7 +407,7 @@ func (c *screen) act(r item) {
 		}
 	case "less":
 		if st := c.opened[r.Key]; st != nil {
-			st.all = false
+			st.all, st.allRequested = false, false
 			c.rebuild()
 			for i, v := range c.rows.Peek() {
 				if v.Action == "project" && v.Key == r.Key {
@@ -451,16 +470,19 @@ func (c *screen) rebuild() {
 		}
 		if st.failed {
 			rows = append(rows, item{ID: "retry" + p.Key, Key: p.Key, Action: "retry", Title: c.word("加载失败，点击重试", "Failed to load. Retry")})
-		} else if st.loaded && st.total > 5 {
+		} else if st.total > 5 {
+			// The cached groups and their footer belong to the same snapshot.
+			// A background refresh must keep both mounted until replacement.
 			action, title := "more", fmt.Sprintf(c.word("展开剩余 %s 个会话组", "Show %s more session groups"), grouped(int64(st.total-5)))
 			if st.all {
 				action = "less"
 				title = c.word("收起到 5 个会话组", "Show only 5 session groups")
 			}
-			if st.busy {
+			expanding := st.busy && st.allRequested && !st.all
+			if expanding {
 				title = c.word("正在加载…", "Loading…")
 			}
-			rows = append(rows, item{ID: "m" + p.Key, Key: p.Key, Action: action, Title: title})
+			rows = append(rows, item{ID: "m" + p.Key, Key: p.Key, Action: action, Title: title, Disabled: expanding})
 		} else if !st.loaded && len(st.groups) == 0 {
 			rows = append(rows, item{ID: "loading" + p.Key, Key: p.Key, Action: "loading", Title: c.word("正在加载…", "Loading…")})
 		}

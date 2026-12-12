@@ -8,7 +8,7 @@ See [desktop builds and distribution](../desktop.md) for installation and platfo
 
 ## Go and MyGo development
 
-Use Go 1.27.3 from the repository root. The build compiles the shared UI for `js/wasm`, compresses it, copies the matching Go runtime loader, and embeds those assets in a single native executable. The first build needs access to the Go module proxy. The web loader contains no dashboard logic.
+Use Go 1.27.3 from the repository root. The build compiles the shared UI for `js/wasm`, compresses it, copies the matching Go runtime loader, and embeds those assets in a standalone native executable. Windows links the same build twice, as a GUI executable for the installer and a `-cli.exe` console executable for terminals and the skill. The first build needs access to the Go module proxy. The web loader contains no dashboard logic.
 
 ```bash
 go run ./tools/gobuild

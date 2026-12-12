@@ -67,6 +67,16 @@ func buckets(rows []Day, period Period) []Day {
 	return out
 }
 
+func metricSize(m viewport) (height, gap int) {
+	if m.phone {
+		return 94, 8
+	}
+	if !m.dual {
+		return 108, 10
+	}
+	return min(192, max(144, m.height/5)), 14
+}
+
 func (c *screen) metrics(sum Summary, m viewport) {
 	w := c.word
 	period := c.rangeInfo.Get()
@@ -74,16 +84,17 @@ func (c *screen) metrics(sum Summary, m viewport) {
 	models := slices.Clone(sum.Models)
 	slices.SortStableFunc(models, func(a, b ModelTotal) int { return cmp.Or(cmp.Compare(b.Cost, a.Cost), cmp.Compare(a.Model, b.Model)) })
 	expanded := c.showModels.Get() && len(models) > 0
-	h, pad, top, bottom, num, hero, gutter := min(192, max(144, m.height/5)), 24, 20, 20, 36, 72, 14
+	h, gutter := metricSize(m)
+	pad, top, bottom, num, hero := 24, 20, 20, 36, 72
 	space := m.width - 123
 	if !m.full {
 		pad, num, hero, space = 18, 32, 62, m.width-112
 	}
 	if !m.dual {
-		h, top, bottom, num, hero, gutter = 108, 12, 9, 28, 44, 10
+		top, bottom, num, hero = 12, 9, 28, 44
 	}
 	if m.phone {
-		h, pad, top, bottom, num, hero, gutter, space = 94, 13, 11, 9, 26, 34, 8, m.width-24
+		pad, top, bottom, num, hero, space = 13, 11, 9, 26, 34, m.width-24
 	}
 	if m.phone && m.width < 370 {
 		pad = 9
