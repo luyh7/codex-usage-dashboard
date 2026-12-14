@@ -40,6 +40,7 @@ type Manifest struct {
 }
 type Release struct {
 	Version string
+	Notes   string
 	asset   Asset
 	file    string
 }
@@ -91,7 +92,7 @@ func (m Manifest) newer(current, platform string) (*Release, error) {
 	if file == "" || item.URL != Base+"download/v"+m.Version+"/"+file || item.Signature == "" {
 		return nil, errors.New("missing or invalid platform update")
 	}
-	return &Release{m.Version, item, file}, nil
+	return &Release{Version: m.Version, Notes: m.Notes, asset: item, file: file}, nil
 }
 
 var client = &http.Client{

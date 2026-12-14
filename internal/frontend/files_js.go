@@ -2,6 +2,7 @@ package frontend
 
 import "syscall/js"
 
+func (c *screen) desktopUpdates() func()                        { return nil }
 func (c *screen) desktopCard(card func(string, func(), func())) {}
 func (c *screen) chooseSources([]string) ([]string, error)      { return nil, nil }
 func (c *screen) export(redact bool, name string) {

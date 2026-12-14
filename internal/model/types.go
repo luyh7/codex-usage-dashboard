@@ -1,7 +1,7 @@
 // Package model defines the shared desktop, browser and HTTP data contract.
 package model
 
-const DashboardVersion = "2.0.2"
+const DashboardVersion = "2.0.3"
 
 type Usage struct {
 	Input  int64 `json:"input_tokens"`

@@ -39,6 +39,7 @@ type projectState struct {
 	stop                      context.CancelFunc
 }
 type screen struct {
+	updateControls                   func()
 	nav                              navigation
 	pendingLink                      string
 	nextProjects                     string
@@ -116,6 +117,7 @@ func start(parent context.Context, base, params, dir string) *screen {
 	c.models = ui.NewSignalFunc([]string(nil), sameModels)
 	c.startup = ui.NewSignal(true)
 	c.motion.init(c.showModels)
+	c.updateControls = c.desktopUpdates()
 	c.layout()
 	c.watchNavigation()
 	go func() {

@@ -10,9 +10,9 @@ import (
 
 func TestFeed(t *testing.T) {
 	key := "darwin-aarch64"
-	m := Manifest{Version: "2.10.0", Platforms: map[string]Asset{key: {URL: Base + "download/v2.10.0/" + Targets("2.10.0")[key], Signature: "test"}}}
+	m := Manifest{Version: "2.10.0", Notes: "Release notes", Platforms: map[string]Asset{key: {URL: Base + "download/v2.10.0/" + Targets("2.10.0")[key], Signature: "test"}}}
 	for _, v := range []string{"1.1.5", "2.9.10"} {
-		if r, err := m.newer(v, key); err != nil || r == nil {
+		if r, err := m.newer(v, key); err != nil || r == nil || r.Notes != m.Notes {
 			t.Fatal(v, r, err)
 		}
 	}
