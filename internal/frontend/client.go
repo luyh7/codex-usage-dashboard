@@ -96,7 +96,7 @@ func Run(ctx context.Context, base, params, dir string, setup ...func(*mygo.Wind
 	mygo.App.OnWindowAllClosed(func() { mygo.App.Quit() })
 	return mygo.App.Run()
 }
-func start(parent context.Context, base, params, dir string) {
+func start(parent context.Context, base, params, dir string) *screen {
 	q, _ := url.ParseQuery(strings.TrimPrefix(params, "?"))
 	c := &screen{rangeInfo: ui.NewSignal(Period{}), chosen: ui.NewSignal(""), showModels: ui.NewSignal(false), draftFilter: ui.NewSignal(0), base: base, host: ui.Current(), params: q, search: ui.NewSignal(q.Get("search")), rows: ui.NewSignalFunc([]item{}, nil), summary: ui.NewSignal(&Summary{}), detail: ui.NewSignal[*Inspection](nil),
 		lang: ui.NewSignal("zh"), status: ui.NewSignal("正在读取用量…"), mode: ui.NewSignal(cmp.Or(q.Get("view"), "projects")), period: ui.NewSignal(cmp.Or(q.Get("period"), "today")), sort: ui.NewSignal(cmp.Or(q.Get("sort"), "updated")), ascending: ui.NewSignal(q.Get("ascending") == "true"),
@@ -147,6 +147,7 @@ func start(parent context.Context, base, params, dir string) {
 			}
 		}
 	}()
+	return c
 }
 func (c *screen) request(ctx context.Context, path string, body []byte, out any) error {
 	method := "GET"

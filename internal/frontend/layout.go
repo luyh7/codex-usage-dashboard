@@ -210,17 +210,14 @@ func (c *screen) dashboard(m viewport) {
 		ui.Show(c.startup.Get, func() {
 			c.loadingDashboard(m, space)
 		}, func() {
-			ui.Dynamic(func() { c.metrics(*c.summary.Get(), m) })
+			ui.DynamicOn(c.showModels.Get, func(expanded bool) {
+				modelScroll := ui.NewScrollState()
+				ui.Dynamic(func() { c.metrics(*c.summary.Get(), m, expanded, modelScroll) })
+			})
 			ui.Row().Style(fillY, s.Align(s.Stretch), s.MarginTop(space), s.Gap(14)).Children(func() {
 				c.browser(m)
 				if m.dual {
-					ui.Dynamic(func() {
-						if d := c.detail.Get(); d != nil {
-							c.inspector(d, false)
-						} else {
-							c.emptyDetail()
-						}
-					})
+					c.detailPanel(m)
 				}
 			})
 		})
@@ -244,12 +241,25 @@ func (c *screen) dashboard(m viewport) {
 			ui.DialogBase(open, func(back, box ui.Element) {
 				back.Style(s.Background(s.RGBA(24, 55, 73, .26)))
 				box.Style(s.Width(min(670, m.width-24)), s.Height(m.height-24), s.Padding(0), s.Radius(16))
-				ui.Dynamic(func() {
-					if d := c.detail.Get(); d != nil {
-						c.inspector(d, m.phone)
-					}
-				})
+				c.detailPanel(m)
 			})
+		}
+	})
+}
+
+// Replacing the session resets its scroll and disclosures. A newer snapshot
+// of that same session only updates the contents inside the panel.
+func (c *screen) detailPanel(m viewport) {
+	ui.DynamicOn(func() string {
+		if d := c.detail.Get(); d != nil {
+			return d.UID
+		}
+		return ""
+	}, func(id string) {
+		if id != "" {
+			c.inspector(m.phone)
+		} else if m.dual {
+			c.emptyDetail()
 		}
 	})
 }

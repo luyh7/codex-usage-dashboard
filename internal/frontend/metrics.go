@@ -77,13 +77,13 @@ func metricSize(m viewport) (height, gap int) {
 	return min(192, max(144, m.height/5)), 14
 }
 
-func (c *screen) metrics(sum Summary, m viewport) {
+func (c *screen) metrics(sum Summary, m viewport, expanded bool, scroll *ui.ScrollState) {
 	w := c.word
 	period := c.rangeInfo.Get()
 	days := buckets(sum.Days, period)
 	models := slices.Clone(sum.Models)
 	slices.SortStableFunc(models, func(a, b ModelTotal) int { return cmp.Or(cmp.Compare(b.Cost, a.Cost), cmp.Compare(a.Model, b.Model)) })
-	expanded := c.showModels.Get() && len(models) > 0
+	expanded = expanded && len(models) > 0
 	h, gutter := metricSize(m)
 	pad, top, bottom, num, hero := 24, 20, 20, 36, 72
 	space := m.width - 123
@@ -266,7 +266,7 @@ func (c *screen) metrics(sum Summary, m viewport) {
 		})
 		ui.Box().Style(s.Height(gutter), s.NoShrink(true))
 		if expanded {
-			c.modelCards(models, modelGridFor(m, h, len(models)))
+			c.modelCards(models, modelGridFor(m, h, len(models)), scroll)
 		} else {
 			row(func() { regular(2); regular(3) })
 		}
@@ -274,7 +274,7 @@ func (c *screen) metrics(sum Summary, m viewport) {
 		row(func() {
 			costCard()
 			if expanded {
-				c.modelCards(models, modelGridFor(m, h, len(models)))
+				c.modelCards(models, modelGridFor(m, h, len(models)), scroll)
 			} else {
 				regular(1)
 				regular(2)
@@ -347,10 +347,10 @@ func modelGridFor(m viewport, hero, n int) modelGrid {
 	return g
 }
 
-func (c *screen) modelCards(rows []ModelTotal, g modelGrid) {
+func (c *screen) modelCards(rows []ModelTotal, g modelGrid, scroll *ui.ScrollState) {
 	var frame ui.Element
 	if len(rows) > g.cols*g.visible {
-		frame = ui.ScrollView()
+		frame = ui.ScrollView().TrackScroll(scroll)
 	} else {
 		frame = ui.Column()
 	}

@@ -31,71 +31,81 @@ func (c *screen) charges(d *Inspection) []charge {
 func heading(label string) {
 	ui.Text(label).Style(s.FontSize(14), s.FontWeight(s.Bold), s.TextColor(ink), s.NoShrink(true))
 }
-func (c *screen) inspector(d *Inspection, narrow bool) {
+func (c *screen) inspector(narrow bool) {
 	w := c.word
 	pad := 22
 	if narrow {
 		pad = 14
 	}
-	parts := c.charges(d)
 	ui.Column().Style(panel, flex, s.MinHeight(0), s.Height(s.Fill), s.PaddingTop(float32(pad-7)), s.Gap(9)).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(7), s.Padding(0, float32(pad)), s.NoShrink(true)).Children(func() {
-			ui.Text(cmp.Or(d.Title, d.ID)).Style(s.FontSize(18), s.FontWeight(s.Bold), s.MinWidth(0), s.SingleLine(true)).TooltipTruncated()
-			c.roleTag(&d.Session)
+			ui.DynamicOn(c.detail.Get, func(d *Inspection) {
+				if d == nil {
+					return
+				}
+				ui.Text(cmp.Or(d.Title, d.ID)).Style(s.FontSize(18), s.FontWeight(s.Bold), s.MinWidth(0), s.SingleLine(true)).TooltipTruncated()
+				c.roleTag(&d.Session)
+			})
 			spacer()
 			iconButton("close", w("关闭详情", "Close details"), 29, c.closeDetail)
 		})
 		scroll := ui.ScrollView().Style(fillY, s.Width(s.Fill), s.Padding(3, float32(pad), 12))
 		scroll.Children(func() {
 			ui.Column().Style(s.NoShrink(true), s.Gap(0)).Children(func() {
-				ui.Row().Style(s.Align(s.Center), s.Gap(7), s.Wrap(true)).Children(func() {
-					c.archiveTag(d.Source, c.host.Size().Peek().Width <= 760)
-					if d.Project != "" {
-						project := ui.Row().Style(s.Gap(6), s.Align(s.Center), s.Padding(2, 7), s.MinHeight(24), s.Background(wash), s.BorderWidth(1), s.BorderColor(edge), s.Radius(6), s.MinWidth(0), s.MaxWidth(s.Percent(100))).Children(func() {
-							icon("folder", 14, faded)
-							ui.Text(d.Project).Style(small, s.MinWidth(0))
-						})
-						hintIfTruncated(project, d.Project)
+				ui.DynamicOn(c.detail.Get, func(d *Inspection) {
+					if d == nil {
+						return
 					}
-					c.modelTag(&d.Session, 196)
-					if d.Env != "" && (d.Remote || len(c.sources) > 1) {
-						tag(d.Env, s.Hex("#f0f6ff"), s.Hex("#3968ae"), 125)
+					parts := c.charges(d)
+					ui.Row().Style(s.Align(s.Center), s.Gap(7), s.Wrap(true)).Children(func() {
+						c.archiveTag(d.Source, c.host.Size().Peek().Width <= 760)
+						if d.Project != "" {
+							project := ui.Row().Style(s.Gap(6), s.Align(s.Center), s.Padding(2, 7), s.MinHeight(24), s.Background(wash), s.BorderWidth(1), s.BorderColor(edge), s.Radius(6), s.MinWidth(0), s.MaxWidth(s.Percent(100))).Children(func() {
+								icon("folder", 14, faded)
+								ui.Text(d.Project).Style(small, s.MinWidth(0))
+							})
+							hintIfTruncated(project, d.Project)
+						}
+						c.modelTag(&d.Session, 196)
+						if d.Env != "" && (d.Remote || len(c.sources) > 1) {
+							tag(d.Env, s.Hex("#f0f6ff"), s.Hex("#3968ae"), 125)
+						}
+					})
+					ui.Text(w("估算费用", "Estimated cost")).Style(s.FontSize(13), s.MarginTop(14), s.TextColor(ink))
+					ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Height(58)).Children(func() {
+						price := "—"
+						tip := w("暂无该模型的公开价格", "No public price for this model")
+						if d.Cost != nil {
+							price = dollars(*d.Cost)
+							tip = priceText(*d.Cost)
+						}
+						fs := min(48, 340/max(1, len(price)))
+						num := 24
+						if narrow {
+							fs = min(35, 231/max(1, len(price)))
+							num = 19
+						}
+						hintFor(ui.Text(price).Style(s.FontSize(fs), s.FontWeight(s.Bold), s.TextColor(green), s.SingleLine(true)), tip)
+						spacer()
+						hintFor(ui.Text(compact(d.Usage.Total)).Style(s.FontSize(num), s.TextColor(green), s.FontWeight(s.Semibold), s.SingleLine(true)), grouped(d.Usage.Total)+" tokens")
+						ui.Text("tokens").Style(small, s.FontSize(11), s.MarginTop(8))
+					})
+					if d.Agent && c.mode.Peek() == "projects" {
+						ui.Text(w("当前详情仅显示此子代理用量。", "Only this subagent’s usage is shown.")).Style(small)
+					} else if d.HasAgents && c.mode.Peek() == "projects" {
+						ui.Text(w("当前详情仅显示主会话自身用量。", "Only the main thread’s own usage is shown.")).Style(small)
 					}
+					if d.Skipped > 0 {
+						ui.Text(fmt.Sprintf(w("已排除继承的 %d 条用量记录", "Excluded %d inherited events"), d.Skipped)).Style(small)
+					}
+					if d.Agent && !d.Resolved && d.Fork != "" {
+						ui.Text(w("未找到完整的父会话记录，继承用量可能不准确。", "Missing parent history may affect inherited usage.")).Style(s.FontSize(12), s.TextColor(amber))
+					}
+					c.breakdown(d, parts, narrow)
+					c.trend(d, narrow)
+					c.composition(d, parts)
 				})
-				ui.Text(w("估算费用", "Estimated cost")).Style(s.FontSize(13), s.MarginTop(14), s.TextColor(ink))
-				ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Height(58)).Children(func() {
-					price := "—"
-					tip := w("暂无该模型的公开价格", "No public price for this model")
-					if d.Cost != nil {
-						price = dollars(*d.Cost)
-						tip = priceText(*d.Cost)
-					}
-					fs := min(48, 340/max(1, len(price)))
-					num := 24
-					if narrow {
-						fs = min(35, 231/max(1, len(price)))
-						num = 19
-					}
-					hintFor(ui.Text(price).Style(s.FontSize(fs), s.FontWeight(s.Bold), s.TextColor(green), s.SingleLine(true)), tip)
-					spacer()
-					hintFor(ui.Text(compact(d.Usage.Total)).Style(s.FontSize(num), s.TextColor(green), s.FontWeight(s.Semibold), s.SingleLine(true)), grouped(d.Usage.Total)+" tokens")
-					ui.Text("tokens").Style(small, s.FontSize(11), s.MarginTop(8))
-				})
-				if d.Agent && c.mode.Peek() == "projects" {
-					ui.Text(w("当前详情仅显示此子代理用量。", "Only this subagent’s usage is shown.")).Style(small)
-				} else if d.HasAgents && c.mode.Peek() == "projects" {
-					ui.Text(w("当前详情仅显示主会话自身用量。", "Only the main thread’s own usage is shown.")).Style(small)
-				}
-				if d.Skipped > 0 {
-					ui.Text(fmt.Sprintf(w("已排除继承的 %d 条用量记录", "Excluded %d inherited events"), d.Skipped)).Style(small)
-				}
-				if d.Agent && !d.Resolved && d.Fork != "" {
-					ui.Text(w("未找到完整的父会话记录，继承用量可能不准确。", "Missing parent history may affect inherited usage.")).Style(s.FontSize(12), s.TextColor(amber))
-				}
-				c.breakdown(d, parts, narrow)
-				c.trend(d, narrow)
-				c.composition(d, parts)
-				c.disclosures(d, scroll)
+				c.disclosures(scroll)
 			})
 		})
 	})
