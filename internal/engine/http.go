@@ -110,7 +110,7 @@ func (a *Engine) read(w http.ResponseWriter, r *http.Request, build string) {
 				counts[d.EnvID]++
 			}
 		}
-		respond(w, 200, object{"sources": sources(a.Preferences()), "device": a.Device, "counts": counts})
+		respond(w, 200, object{"sources": a.prefs.Load().sources, "device": a.Device, "counts": counts})
 		return
 	case "/api/remotes":
 		if pub := a.current.Load(); pub != nil {

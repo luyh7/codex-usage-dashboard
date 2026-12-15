@@ -9,8 +9,12 @@ import (
 )
 
 // MyGo normally opens the next tooltip immediately when crossing rows.
-// Ignore that handoff as the list glides under a stationary pointer.
+// Ignore that handoff as scrolling or resizing moves controls under a still pointer.
 var pointerQuietUntil atomic.Int64
+
+func quietPointerHints() {
+	pointerQuietUntil.Store(time.Now().Add(60 * time.Millisecond).UnixNano())
+}
 
 // MyGo supplies the shared hover/focus lifecycle and a 6px gap with
 // 4px window margins. The transparent padding brings those to 10 and 8.
@@ -36,7 +40,7 @@ func hintIfTruncated(target ui.Element, label string) {
 func bindHint[T ui.StringValue](target ui.Element, label string, side ui.Side, draw func(), description T) ui.Element {
 	var dismiss func()
 	target.OnScroll(func(ui.ScrollEvent) bool {
-		pointerQuietUntil.Store(time.Now().Add(60 * time.Millisecond).UnixNano())
+		quietPointerHints()
 		if dismiss != nil {
 			dismiss()
 		}

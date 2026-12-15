@@ -30,7 +30,9 @@ func (c *screen) priceHint(target ui.Element, d *Inspection, parts []charge) {
 		// Keep a hover card inside the viewport. Longer rate histories are
 		// available one at a time under More information.
 		r := target.Bounds()
-		limit := max(1, int(max(r.Y, size.Height-r.Y-r.H)-58)/(72+26*len(parts)))
+		// Allow a second line for the tier and long-context tags.
+		const header = 72 + 24 + 5
+		limit := max(1, int(max(r.Y, size.Height-r.Y-r.H)-58)/(header+26*len(parts)))
 		ui.Column().Style(tipStyle, s.Width(width), s.Gap(8)).Children(func() {
 			for i, g := range d.Prices {
 				if i == limit {
@@ -46,8 +48,8 @@ func (c *screen) priceHint(target ui.Element, d *Inspection, parts []charge) {
 func (c *screen) priceTable(g PriceGroup, effort string) {
 	w := c.word
 	rows := c.charges(&Inspection{Session: Session{Usage: g.Usage}, PricedWrites: g.PricedWrites, ReasonCost: g.ReasonCost, Costs: g.Costs})
-	ui.Row().Style(s.Align(s.Center), s.Gap(5)).Children(func() {
-		c.modelTag(&Session{Model: g.Model, Effort: effort, Tier: g.Tier}, 200)
+	ui.Row().Style(s.Align(s.Center), s.Gap(5), s.Wrap(true)).Children(func() {
+		c.sessionTags(&Session{Model: g.Model, Effort: effort, Tier: g.Tier}, 200)
 		if g.Long {
 			tag(w("长上下文", "Long context"), highlight, green, 91)
 		}

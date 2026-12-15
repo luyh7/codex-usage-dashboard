@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"math"
 	"net/url"
 	"slices"
 	"strconv"
@@ -54,7 +55,7 @@ func (c *screen) disclosures(scroll ui.Element) {
 			if key == "info" {
 				ui.Column().Style(s.MinHeight(max(130, r.H-63)), s.NoShrink(true)).Children(c.information)
 			} else {
-				ui.Column().Style(s.Height(max(120, r.H-112)), s.NoShrink(true)).Children(func() { c.events(r.W < 535) })
+				ui.Column().Style(s.Height(max(120, r.H-112)), s.NoShrink(true)).Children(func() { c.events(r.W < 570) })
 			}
 			header.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Start, NearestContainer: true, Animation: &ui.Animation{Duration: 220 * time.Millisecond}})
 		})
@@ -66,6 +67,7 @@ func sessionQuery(d *Inspection) string {
 }
 
 const eventPageSize = 50
+const eventModelWidth = 184
 
 type eventPage struct {
 	Events []Event `json:"events"`
@@ -128,7 +130,7 @@ func (c *screen) events(narrow bool) {
 	if !narrow {
 		ui.Row().Style(s.Height(48), s.Align(s.Center), s.NoShrink(true), s.Padding(0, 9), s.BorderColor(edge), s.BorderWidth(0, 0, 1, 0)).Children(func() {
 			ui.Text(w("最近更新", "Updated")).Style(small, s.Width(76))
-			ui.Text(w("模型", "Model")).Style(small, s.Width(120))
+			ui.Text(w("模型", "Model")).Style(small, s.Width(eventModelWidth))
 			for i, t := range titles {
 				label := ""
 				if i == 5 {
@@ -185,7 +187,7 @@ func (c *screen) eventRow(d *Inspection, e *Event, narrow bool, height float32, 
 	var speed Speed
 	speed.AddEvent(e)
 	values := [5]int64{e.Last.Total, e.Last.Input, e.Last.Cached, e.Last.Output, e.Last.Reason}
-	model := func() { c.modelTag(&Session{Model: cmp.Or(e.Model, d.Model), Effort: d.Effort, Tier: e.Tier}, 120) }
+	model := func() { c.sessionTags(&Session{Model: cmp.Or(e.Model, d.Model), Effort: d.Effort, Tier: e.Tier}, 120) }
 	number := func(i int) {
 		var value, label string
 		if i == 5 {
@@ -202,7 +204,7 @@ func (c *screen) eventRow(d *Inspection, e *Event, narrow bool, height float32, 
 	style := s.Of(s.Height(height), s.BorderColor(hair), s.BorderWidth(0, 0, 1, 0))
 	if narrow {
 		ui.Column().Style(style, s.Padding(14, 12), s.Gap(15)).Children(func() {
-			ui.Row().Style(s.Align(s.Center)).Children(func() { model(); spacer(); c.timestamp(e.Timestamp) })
+			ui.Row().Style(s.Align(s.Center), s.Gap(5)).Children(func() { model(); spacer(); c.timestamp(e.Timestamp) })
 			for j := range 2 {
 				ui.Row().Children(func() {
 					for k := range 3 {
@@ -215,7 +217,7 @@ func (c *screen) eventRow(d *Inspection, e *Event, narrow bool, height float32, 
 	} else {
 		ui.Row().Style(style, s.Padding(0, 9), s.Align(s.Center)).Children(func() {
 			ui.Row().Style(s.Width(76)).Children(func() { c.timestamp(e.Timestamp) })
-			ui.Row().Style(s.Width(120)).Children(model)
+			ui.Row().Style(s.Width(eventModelWidth), s.Gap(5), s.Align(s.Center)).Children(model)
 			for i := range titles {
 				number(i)
 			}
@@ -282,6 +284,18 @@ func (c *screen) information() {
 	})
 }
 
+func (c *screen) duration(ms int64) string {
+	unit, label := int64(1000), c.word("秒", "sec")
+	switch {
+	case ms >= 3600000:
+		unit, label = 3600000, c.word("小时", "hr")
+	case ms >= 60000:
+		unit, label = 60000, c.word("分钟", "min")
+	}
+	value := math.Round(float64(max(0, ms))*10/float64(unit)) / 10
+	return strconv.FormatFloat(value, 'f', -1, 64) + " " + label
+}
+
 func (c *screen) informationRows(d *Inspection, info *Information) {
 	w := c.word
 	ui.Column().Style(s.Gap(12), s.Padding(4, 2, 14)).Children(func() {
@@ -310,8 +324,8 @@ func (c *screen) informationRows(d *Inspection, info *Information) {
 		for _, field := range [][2]string{
 			{w("会话 ID", "Session ID"), d.ID}, {w("日志路径", "Log path"), d.Path}, {w("项目", "Project"), d.Cwd}, {w("分支", "Branch"), d.Branch},
 			{w("开始", "Started"), c.at(d.Start, "2006-01-02 15:04:05")}, {w("更新", "Updated"), c.at(d.End, "2006-01-02 15:04:05")},
-			{w("耗时", "Duration"), (time.Duration(d.Duration) * time.Millisecond).String()}, {w("完成轮次", "Turns"), fmt.Sprintf("%d / %d", d.Completed, d.Turns)},
-			{w("环境", "Environment"), d.Env}, {w("模型", "Model"), d.Model}, {w("推理强度", "Effort"), d.Effort}, {w("服务等级", "Service tier"), d.Tier},
+			{w("耗时", "Duration"), c.duration(d.Duration)}, {w("完成轮次", "Turns"), fmt.Sprintf("%d / %d", d.Completed, d.Turns)},
+			{w("环境", "Environment"), d.Env}, {w("模型", "Model"), d.Model}, {w("推理强度", "Effort"), d.Effort},
 			{"CLI", info.CLI}, {w("解析错误", "Parse errors"), fmt.Sprint(info.ParseErrors)},
 		} {
 			label, value := field[0], field[1]
@@ -331,6 +345,16 @@ func (c *screen) informationRows(d *Inspection, info *Information) {
 						}
 						iconButton(glyph, hint, 26, func() { c.host.WriteClipboard(value); copied.Set(true) })
 					})
+				}
+			})
+		}
+		if d.Tier != "" {
+			ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+				ui.Text(w("服务等级", "Service tier")).Style(small, s.Width(85))
+				if label := serviceTierLabel(d.Tier); label != "" {
+					serviceTierTag(label)
+				} else {
+					ui.Text(d.Tier).Style(flex, s.FontSize(12)).TooltipTruncated()
 				}
 			})
 		}

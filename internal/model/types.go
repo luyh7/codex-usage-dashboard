@@ -1,7 +1,7 @@
 // Package model defines the shared desktop, browser and HTTP data contract.
 package model
 
-const DashboardVersion = "2.0.3"
+const DashboardVersion = "2.0.4"
 
 type Usage struct {
 	Input  int64 `json:"input_tokens"`
@@ -262,6 +262,21 @@ type Source struct {
 	Home   string `json:"codex_home"`
 	Remote bool   `json:"is_remote"`
 }
+
+const (
+	MinNetworkPollSeconds     = 10
+	DefaultNetworkPollSeconds = 30
+	MaxNetworkPollSeconds     = 86400
+)
+
+// LogSource adds local settings to a source without exporting them in snapshots.
+type LogSource struct {
+	Source
+	Path        string `json:"path"`
+	Network     bool   `json:"network"`
+	PollSeconds int    `json:"poll_interval_secs,omitempty"`
+}
+
 type Device struct {
 	Code     string `json:"short_code"`
 	Label    string `json:"label"`

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -22,10 +23,11 @@ var errIndexLoading = errors.New("index loading")
 
 type item struct {
 	ID, Title, Key, Action, Activity, Env string
-	Level                                 int
+	Level, agentDepth                     int
 	Open, Last, EndGroup, Disabled        bool
 	Session                               *Session
 	Total                                 Totals
+	group                                 groupMetadata
 	pending                               *projectState
 }
 type projectState struct {
@@ -431,15 +433,82 @@ func (c *screen) act(r item) {
 		c.openDetail(r.Key)
 	}
 }
+
+// Keep the keyed list rows comparable and leave the main session intact.
+type groupMetadata struct {
+	models, efforts, activity string
+	mixed                     bool
+	tiers                     [2]string
+}
+
+func summarizeGroup(sessions []*Session) groupMetadata {
+	var models, efforts []string
+	var latest time.Time
+	var group groupMetadata
+	add := func(values *[]string, text string) {
+		if v := strings.TrimSpace(text); v != "" && !slices.Contains(*values, v) {
+			*values = append(*values, v)
+		}
+	}
+	for _, row := range sessions {
+		if len(row.Models) == 0 {
+			add(&models, row.Model)
+		} else {
+			for _, name := range row.Models {
+				add(&models, name)
+			}
+		}
+		add(&efforts, row.Effort)
+		if t, err := time.Parse(time.RFC3339Nano, row.Activity); err == nil && t.After(latest) {
+			latest, group.activity = t, row.Activity
+		}
+		if label := serviceTierLabel(row.Tier); label != "" && label != group.tiers[0] {
+			if group.tiers[0] == "" {
+				group.tiers[0] = label
+			} else {
+				group.tiers[1] = label
+			}
+		}
+	}
+	group.models = strings.Join(models, ", ")
+	group.efforts = strings.Join(efforts, ", ")
+	group.mixed = len(efforts) > 1
+	return group
+}
+
+// The main session and its direct agents share a column. Follow only
+// visible parents in this group, regardless of the current sort order.
+func nestedAgentDepth(row *Session, byID map[string]*Session) int {
+	if !row.Agent {
+		return 0
+	}
+	// Four parent links already reach the desktop limit of three extra steps.
+	seen := [5]*Session{row}
+	depth := 0
+	for row.Parent != "" && depth < len(seen)-1 {
+		parent := byID[row.Parent]
+		if parent == nil {
+			break
+		}
+		if slices.Contains(seen[:depth+1], parent) {
+			return 0
+		}
+		depth++
+		seen[depth] = parent
+		row = parent
+	}
+	return max(0, depth-1)
+}
+
 func (c *screen) rebuild() {
 	rows := make([]item, 0, len(c.sessions)+len(c.projects))
-	add := func(s *Session, level int, last, tail bool) {
+	add := func(s *Session, level, depth int, last, tail bool) {
 		var t Totals
 		t.Include(s)
-		rows = append(rows, item{ID: "s" + s.UID, Title: cmp.Or(s.Title, s.ID), Key: s.UID, Action: "detail", Level: level, Session: s, Activity: cmp.Or(s.Activity, s.Updated), Last: last, EndGroup: tail, Total: t})
+		rows = append(rows, item{ID: "s" + s.UID, Title: cmp.Or(s.Title, s.ID), Key: s.UID, Action: "detail", Level: level, agentDepth: depth, Session: s, Activity: cmp.Or(s.Activity, s.Updated), Last: last, EndGroup: tail, Total: t})
 	}
 	for i := range c.sessions {
-		add(&c.sessions[i], 0, false, false)
+		add(&c.sessions[i], 0, 0, false, false)
 	}
 	for _, p := range c.projects {
 		first := len(rows)
@@ -459,15 +528,20 @@ func (c *screen) rebuild() {
 			}
 			last := i == len(groups)-1
 			if len(g.Sessions) == 1 {
-				add(g.Sessions[0], 1, last, false)
+				add(g.Sessions[0], 1, 0, last, false)
 				continue
 			}
 			k := g.ID
 			root := g.Sessions[0]
-			rows = append(rows, item{ID: "g" + k, Key: k, Title: cmp.Or(root.Title, root.ID), Action: "children", Level: 1, Open: c.nav.groups[k], Total: g.Summary, Activity: root.Activity, Session: root, Last: last})
+			meta := summarizeGroup(g.Sessions)
+			rows = append(rows, item{ID: "g" + k, Key: k, Title: cmp.Or(root.Title, root.ID), Action: "children", Level: 1, Open: c.nav.groups[k], Total: g.Summary, Activity: meta.activity, Session: root, group: meta, Last: last})
 			if c.nav.groups[k] {
+				byID := make(map[string]*Session, len(g.Sessions))
+				for _, s := range g.Sessions {
+					byID[s.ID] = s
+				}
 				for j, s := range g.Sessions {
-					add(s, 2, last, j == len(g.Sessions)-1)
+					add(s, 2, nestedAgentDepth(s, byID), last, j == len(g.Sessions)-1)
 				}
 			}
 		}

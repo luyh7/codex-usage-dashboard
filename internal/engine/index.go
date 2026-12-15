@@ -49,23 +49,34 @@ type Status struct {
 	Revision uint64 `json:"revision"`
 	Error    string `json:"error,omitempty"`
 }
+type configuration struct {
+	Preferences
+	sources []LogSource
+}
+
+type networkScan struct {
+	checked   time.Time
+	signature []byte
+}
+
 type Engine struct {
-	Root        string
-	Device      Device
-	price       *Pricing
-	writer      sync.Mutex
-	current     atomic.Pointer[publication]
-	status      atomic.Pointer[Status]
-	prefs       atomic.Pointer[Preferences]
-	zone        atomic.Pointer[time.Location]
-	files       map[string]*logFile
-	signature   string
-	version     uint64
-	cache       viewCache
-	localCache  map[*logFile]cachedSession
-	metadata    map[string]metadata
-	disk        checkpoint
-	remoteCache map[string]*publication
+	Root         string
+	Device       Device
+	price        *Pricing
+	writer       sync.Mutex
+	current      atomic.Pointer[publication]
+	status       atomic.Pointer[Status]
+	prefs        atomic.Pointer[configuration]
+	networkScans map[string]networkScan
+	zone         atomic.Pointer[time.Location]
+	files        map[string]*logFile
+	signature    string
+	version      uint64
+	cache        viewCache
+	localCache   map[*logFile]cachedSession
+	metadata     map[string]metadata
+	disk         checkpoint
+	remoteCache  map[string]*publication
 }
 
 func ConfigDir() string {
@@ -165,12 +176,12 @@ func New(root string, p *Pricing, homes []string, zone string) (*Engine, error) 
 		return nil, err
 	}
 	a := &Engine{Root: root, price: p, Device: device(root)}
-	a.prefs.Store(&cfg)
+	a.prefs.Store(&configuration{cfg, sources(cfg)})
 	a.status.Store(&Status{Phase: "loading"})
 	return a, nil
 }
 func (a *Engine) Preferences() Preferences {
-	v := *a.prefs.Load()
+	v := a.prefs.Load().Preferences
 	v.Homes = slices.Clone(v.Homes)
 	v.Poll = maps.Clone(v.Poll)
 	for k, p := range v.Poll {
@@ -192,6 +203,17 @@ func (a *Engine) Save(cfg Preferences) error {
 	if len(cfg.Homes) > 32 {
 		return fmt.Errorf("too many sources")
 	}
+	if len(cfg.Poll) > 32 {
+		return fmt.Errorf("too many polling intervals")
+	}
+	for path, policy := range cfg.Poll {
+		if !filepath.IsAbs(path) {
+			return fmt.Errorf("absolute polling paths required")
+		}
+		if n, ok := policy["poll_interval_secs"]; ok && (n < 0 || n > MaxNetworkPollSeconds) {
+			return fmt.Errorf("invalid polling interval")
+		}
+	}
 	for _, h := range cfg.Homes {
 		if !filepath.IsAbs(h) {
 			return fmt.Errorf("absolute paths required")
@@ -210,14 +232,15 @@ func (a *Engine) Save(cfg Preferences) error {
 	if err := atomicFile(filepath.Join(a.Root, "preferences.json"), func(w io.Writer) error { return json.NewEncoder(w).Encode(persist) }); err != nil {
 		return err
 	}
-	a.prefs.Store(&cfg)
+	a.prefs.Store(&configuration{cfg, sources(cfg)})
 	a.signature = ""
 	return nil
 }
-func sources(cfg Preferences) []Source {
+func sources(cfg Preferences) []LogSource {
 	used := map[string]bool{}
-	var list []Source
-	for _, h := range cfg.Homes {
+	var list []LogSource
+	for _, raw := range cfg.Homes {
+		h := raw
 		if strings.HasPrefix(h, "~/") {
 			home, _ := os.UserHomeDir()
 			h = filepath.Join(home, h[2:])
@@ -238,20 +261,45 @@ func sources(cfg Preferences) []Source {
 			name = fmt.Sprintf("%s %d", label, i)
 		}
 		used[id] = true
-		list = append(list, Source{ID: id, Label: name, Home: path})
+		source := LogSource{Source: Source{ID: id, Label: name, Home: path}, Path: raw, Network: uncShare(raw) || networkPath(path)}
+		if source.Network {
+			n, ok := cfg.Poll[path]["poll_interval_secs"]
+			if !ok {
+				n, ok = cfg.Poll[raw]["poll_interval_secs"]
+			}
+			if !ok {
+				n = DefaultNetworkPollSeconds
+			}
+			source.PollSeconds = min(MaxNetworkPollSeconds, max(MinNetworkPollSeconds, n))
+		}
+		list = append(list, source)
 	}
 	return list
 }
+
+// Wake for a network deadline even if it falls between local index checks.
+func (a *Engine) nextCheck() time.Duration {
+	a.writer.Lock()
+	defer a.writer.Unlock()
+	wait := 2 * time.Second
+	for _, src := range a.prefs.Load().sources {
+		if scan, ok := a.networkScans[src.Home]; src.Network && ok {
+			wait = min(wait, time.Until(scan.checked.Add(time.Duration(src.PollSeconds)*time.Second)))
+		}
+	}
+	return max(0, wait)
+}
+
 func (a *Engine) Run(ctx context.Context) {
-	a.Refresh(false)
-	tick := time.NewTicker(2 * time.Second)
-	defer tick.Stop()
 	for {
+		wait := 2 * time.Second
+		if err := a.Refresh(false); err == nil {
+			wait = a.nextCheck()
+		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-tick.C:
-			a.Refresh(false)
+		case <-time.After(wait):
 		}
 	}
 }
@@ -263,10 +311,15 @@ func (a *Engine) Refresh(force bool) (err error) {
 			a.status.Store(&Status{Phase: "error", Error: err.Error(), Revision: a.version})
 		}
 	}()
-	src := sources(a.Preferences())
+	configured := a.prefs.Load().sources
+	src := make([]Source, len(configured))
+	for i, source := range configured {
+		src[i] = source.Source
+	}
 	cachePath := filepath.Join(a.Root, "go-index-v2", digest(fmt.Sprint(src))+".gob")
 	if a.files == nil || cachePath != a.disk.path {
 		a.files = a.disk.restore(cachePath)
+		a.networkScans = nil
 		a.signature = ""
 	}
 	next := make(map[string]*logFile, len(a.files))
@@ -278,10 +331,30 @@ func (a *Engine) Refresh(force bool) (err error) {
 	}
 	var work []item
 	aux := make(map[string]metadata, len(src))
-	for _, s := range src {
+	scans := make(map[string]networkScan)
+	now := time.Now()
+	for i, s := range src {
+		source := configured[i]
+		fingerprint := hash
+		if source.Network {
+			previous, ok := a.networkScans[s.Home]
+			if !force && ok && now.Sub(previous.checked) < time.Duration(source.PollSeconds)*time.Second {
+				// A local update must retain the network rows without touching
+				// the share, even for title and service-tier metadata.
+				scans[s.Home] = previous
+				hash.Write(previous.signature)
+				for path, file := range a.files {
+					if file.EnvID == s.ID {
+						next[path] = file
+					}
+				}
+				continue
+			}
+			fingerprint = sha256.New()
+		}
 		m := metadata{index: stampOf(s.Home, "session_index.jsonl"), db: stampOf(s.Home, "logs_2.sqlite"), wal: stampOf(s.Home, "logs_2.sqlite-wal")}
 		aux[s.Home] = m
-		fmt.Fprint(hash, s, m.index, m.db, m.wal)
+		fmt.Fprint(fingerprint, s, m.index, m.db, m.wal)
 		for _, dir := range []string{"sessions", "archived_sessions"} {
 			kind := "active"
 			if dir == "archived_sessions" {
@@ -301,7 +374,7 @@ func (a *Engine) Refresh(force bool) (err error) {
 				if e != nil {
 					return e
 				}
-				fmt.Fprint(hash, path, st.Size(), st.ModTime().UnixNano())
+				fmt.Fprint(fingerprint, path, st.Size(), st.ModTime().UnixNano())
 				prev := a.files[path]
 				if !force && prev != nil && prev.EnvID == s.ID && prev.Size == st.Size() && prev.Modified == st.ModTime().UnixNano() {
 					next[path] = prev
@@ -313,6 +386,11 @@ func (a *Engine) Refresh(force bool) (err error) {
 			if err != nil {
 				return err
 			}
+		}
+		if source.Network {
+			scan := networkScan{now, fingerprint.Sum(nil)}
+			scans[s.Home] = scan
+			hash.Write(scan.signature)
 		}
 	}
 	remoteSig := map[string]string{}
@@ -326,6 +404,7 @@ func (a *Engine) Refresh(force bool) (err error) {
 	}
 	sig := string(hash.Sum(nil))
 	if !force && a.signature == sig && a.current.Load() != nil {
+		a.networkScans = scans
 		a.status.Store(&Status{Phase: "ready", Revision: a.version})
 		return nil
 	}
@@ -372,8 +451,12 @@ func (a *Engine) Refresh(force bool) (err error) {
 		if len(group) == 0 {
 			continue
 		}
-		m := aux[s.Home]
-		m.read(s.Home, a.metadata[s.Home], force)
+		m, scanned := aux[s.Home]
+		if scanned {
+			m.read(s.Home, a.metadata[s.Home], force)
+		} else {
+			m = a.metadata[s.Home]
+		}
 		aux[s.Home] = m
 		if err := a.addLocal(pub, m, group, keep); err != nil {
 			return err
@@ -427,6 +510,7 @@ func (a *Engine) Refresh(force bool) (err error) {
 			log.Printf("could not persist rebuildable index: %v", err)
 		}
 	}
+	a.networkScans = scans
 	a.signature = sig
 	a.files = next
 	return nil

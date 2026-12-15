@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -70,9 +71,41 @@ func zoneOptions(language, current string, at time.Time) ([]string, map[string]s
 }
 
 type inventory struct {
-	Sources []Source       `json:"sources"`
+	Sources []LogSource    `json:"sources"`
 	Device  Device         `json:"device"`
 	Counts  map[string]int `json:"counts"`
+}
+
+func pollSeconds(value string) (int, bool) {
+	n, err := strconv.Atoi(strings.TrimSpace(value))
+	return n, err == nil && n >= MinNetworkPollSeconds && n <= MaxNetworkPollSeconds
+}
+
+func (c *screen) networkPolling(source LogSource, busy *ui.Signal[bool], save func(string, any)) {
+	w := c.word
+	title := w("网络盘检查间隔", "Network drive interval")
+	text := ui.NewSignal(strconv.Itoa(source.PollSeconds))
+	apply := func() {
+		n, valid := pollSeconds(text.Peek())
+		if valid && n != source.PollSeconds && !busy.Peek() {
+			// The settings endpoint merges this path into the current map.
+			save("source_polling", map[string]map[string]int{source.Home: {"poll_interval_secs": n}})
+		}
+	}
+	ui.Row().Style(s.Gap(8), s.Wrap(true), s.Align(s.Center)).Children(func() {
+		ui.Text(title).Style(small)
+		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.TextInput(text).OnSubmit(apply).ReadOnly(busy.Get).Label(title+" · "+source.Path).Style(s.Width(78), s.Height(32), s.Background(paper), s.FontSize(13))
+			ui.Text(w("秒", "sec")).Style(small)
+			ui.Button(w("保存", "Save")).Style(control, s.Height(32), s.Padding(0, 10), s.FontSize(12)).Disabled(func() bool {
+				n, valid := pollSeconds(text.Get())
+				return busy.Get() || !valid || n == source.PollSeconds
+			}).OnClick(apply)
+		})
+	})
+	ui.Show(func() bool { _, valid := pollSeconds(text.Get()); return !valid }, func() {
+		ui.Text(fmt.Sprintf(w("请输入 %d 到 %d 之间的整数", "Enter a whole number from %d to %d"), MinNetworkPollSeconds, MaxNetworkPollSeconds)).Style(s.FontSize(12), s.TextColor(s.Hex("#b64c4c")))
+	})
 }
 
 func (c *screen) preferencesPage(m viewport) {
@@ -192,20 +225,27 @@ func (c *screen) preferencesPage(m viewport) {
 		card(w("Codex 日志来源", "Codex log sources"), nil, func() {
 			paths := cfg.Homes
 			for i, path := range paths {
-				ui.Row().Style(s.Align(s.Center), s.Gap(12)).Children(func() {
-					ui.Column().Style(flex, s.Gap(5)).Children(func() {
-						ui.Text(path).Style(s.FontSize(14))
-						ui.Dynamic(func() {
-							if data := devices.Get(); data != nil {
-								for _, source := range data.Sources {
-									if source.Home == path && data.Counts[source.ID] == 0 {
-										ui.Text(w("此文件夹尚无 Codex 日志", "No Codex logs in this folder")).Style(small)
-									}
-								}
-							}
-						})
+				ui.Column().Style(s.Gap(7)).Children(func() {
+					ui.Row().Style(s.Align(s.Center), s.Gap(12)).Children(func() {
+						ui.Text(path).Style(flex, s.FontSize(14))
+						ui.Button(w("移除", "Remove")).Style(control).Disabled(func() bool { return busy.Get() || len(paths) == 1 }).OnClick(func() { save("codex_homes", slices.Delete(slices.Clone(paths), i, i+1)) })
 					})
-					ui.Button(w("移除", "Remove")).Style(control).Disabled(func() bool { return busy.Get() || len(paths) == 1 }).OnClick(func() { save("codex_homes", slices.Delete(slices.Clone(paths), i, i+1)) })
+					ui.Dynamic(func() {
+						if data := devices.Get(); data != nil {
+							for _, source := range data.Sources {
+								if source.Path != path {
+									continue
+								}
+								if data.Counts[source.ID] == 0 {
+									ui.Text(w("此文件夹尚无 Codex 日志", "No Codex logs in this folder")).Style(small)
+								}
+								if source.Network {
+									c.networkPolling(source, busy, save)
+								}
+								break
+							}
+						}
+					})
 				})
 			}
 			path := ui.NewSignal("")

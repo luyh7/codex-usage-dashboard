@@ -36,7 +36,10 @@ func (c *screen) timestamp(t string) {
 	hintFor(ui.Text(c.relative(t)).Style(small, s.FontSize(11), s.NoShrink(true)), c.at(t, "2006-01-02 15:04:05"))
 }
 func tag(text string, bg, fg s.Color, limit int) {
-	ui.Text(text).Style(small, s.FontSize(11), s.Padding(2, 6), s.Radius(5), s.MaxWidth(limit), s.Background(bg), s.TextColor(fg)).TooltipTruncated()
+	tagText(text, bg, fg, limit).TooltipTruncated()
+}
+func tagText(text string, bg, fg s.Color, limit int) ui.Element {
+	return ui.Text(text).Style(small, s.FontSize(11), s.Padding(2, 6), s.Radius(5), s.MaxWidth(limit), s.Background(bg), s.TextColor(fg))
 }
 func (c *screen) archiveTag(source string, phone bool) {
 	if source != "archived" {
@@ -50,12 +53,45 @@ func (c *screen) archiveTag(source string, phone bool) {
 		ui.Text(c.word("归档", "Archived")).Style(small, s.FontSize(font), s.TextColor(s.Hex("#b85f18")))
 	})
 }
-func (c *screen) modelTag(row *Session, limit int) {
+func serviceTierLabel(tier string) string {
+	switch strings.ToLower(strings.TrimSpace(tier)) {
+	case "priority", "fast":
+		return "Fast"
+	case "ultrafast":
+		return "Ultrafast"
+	}
+	return ""
+}
+
+func serviceTierTag(label string) {
+	if label == "" {
+		return
+	}
+	font, pad, h := 11, 6, 24
+	if ui.Current().Size().Peek().Width <= 760 {
+		font, pad, h = 10, 4, 22
+	}
+	fg := s.Hex("#95600b")
+	ui.Row().Style(s.NoShrink(true), s.Height(h), s.Align(s.Center), s.Gap(3), s.Padding(2, float32(pad)), s.Radius(6), s.BorderWidth(1), s.BorderColor(s.Hex("#eadbb9")), s.Background(s.Hex("#fff7e6"))).Children(func() {
+		icon("lightning", 12, fg)
+		ui.Text(label).Style(small, s.FontSize(font), s.TextColor(fg))
+	})
+}
+
+func (c *screen) sessionTags(row *Session, limit int) {
+	c.modelTag(cmp.Or(strings.Join(row.Models, ", "), row.Model), row.Effort, false, limit)
+	serviceTierTag(serviceTierLabel(row.Tier))
+}
+
+func (c *screen) modelTag(models, efforts string, mixed bool, limit int) {
 	ui.Row().Style(s.Align(s.Center), s.Background(wash), s.Radius(6), s.BorderWidth(1), s.BorderColor(edge), s.Padding(2, 3, 2, 7), s.Height(24), s.Gap(6), s.MaxWidth(limit)).Children(func() {
-		ui.Text(cmp.Or(strings.Join(row.Models, ", "), row.Model, c.word("未知", "Unknown"))).Style(small, s.FontSize(11), s.MinWidth(0)).TooltipTruncated()
-		tag(cmp.Or(row.Effort, c.word("未知", "Unknown")), edge, faded, 63)
-		if row.Tier == "fast" || row.Tier == "priority" || row.Tier == "ultrafast" {
-			icon("lightning", 12, amber)
+		label := cmp.Or(models, c.word("未知", "Unknown"))
+		model := ui.Text(label).Style(small, s.FontSize(11), s.MinWidth(0))
+		hintIfTruncated(model.Focusable(), label)
+		if mixed {
+			hintFor(tagText(c.word("混合", "Mixed"), edge, faded, 63).Style(s.NoShrink(true)).Focusable(), efforts)
+		} else {
+			tagText(cmp.Or(efforts, c.word("未知", "Unknown")), edge, faded, 63).Style(s.NoShrink(true)).TooltipTruncated()
 		}
 	})
 }
@@ -173,6 +209,9 @@ func (c *screen) browser(m viewport) {
 			ui.Row().Style(s.Gap(10), s.Height(64), s.Align(s.Center), s.Padding(16, 10, 10), s.NoShrink(true)).Children(func() { title(); actions() })
 		}
 		widths := [3]int{96, 100, 74}
+		if wide && m.width < 1280 {
+			widths = [3]int{79, 79, 63}
+		}
 		if narrow {
 			widths = [3]int{55, 61, 46}
 			if m.width < 370 {
@@ -279,11 +318,14 @@ func (c *screen) browser(m viewport) {
 func (c *screen) sessionRow(r item, active, narrow bool, widths [3]int, h, margin int) {
 	w := c.word
 	project, group := r.Action == "project", r.Action == "children"
-	step := 32
+	step, extra := 32, 12*r.agentDepth
 	if narrow {
-		step = 12
+		step, extra = 12, 5*min(r.agentDepth, 2)
 	}
-	indent := step * r.Level
+	indent := step*r.Level + extra
+	// Leave room for the title when the two dashboard panels are just visible.
+	width := c.host.Size().Peek().Width
+	compactAgent := extra > 0 && width > 1100 && width < 1280
 	bg := paper
 	if project && r.Open {
 		bg = s.Hex("#fafcfe")
@@ -291,7 +333,7 @@ func (c *screen) sessionRow(r item, active, narrow bool, widths [3]int, h, margi
 	if active {
 		bg = highlight
 	}
-	ui.Button("").Label(r.Title).OnClick(func() { c.act(r) }).Style(control, s.Width(s.Fill), s.Height(h), s.Padding(0, float32(margin), 0, float32(indent+margin-3)), s.Radius(9), s.Gap(0), s.Justify(s.Start), s.BorderWidth(0), s.Background(bg), s.Pressed(s.Background(s.Hex("#dcf4ed")))).
+	ui.Button("").Label(r.Title).OnClick(func() { c.act(r) }).Style(control, s.Width(s.Fill), s.Height(s.Auto), s.MinHeight(h), s.Padding(5, float32(margin), 5, float32(indent+margin-3)), s.Radius(9), s.Gap(0), s.Justify(s.Start), s.BorderWidth(0), s.Background(bg), s.Pressed(s.Background(s.Hex("#dcf4ed")))).
 		Draw(func(p *ui.Painter, rect ui.Rect) {
 			x, y := rect.X, rect.Y+rect.H/2
 			start := x + float32(indent)
@@ -313,7 +355,7 @@ func (c *screen) sessionRow(r item, active, narrow bool, widths [3]int, h, margi
 				}
 				if r.Level == 1 || !r.Last {
 					if r.Level == 1 && !group {
-						branch(p, trunk, rect, wire)
+						branch(p, trunk, rect, wire, 12)
 					} else if r.Level == 1 {
 						p.Line(trunk, rect.Y, trunk, y-8, 1, wire)
 					}
@@ -323,7 +365,11 @@ func (c *screen) sessionRow(r item, active, narrow bool, widths [3]int, h, margi
 				}
 				if r.Level == 2 {
 					x := trunk + float32(step)
-					branch(p, x, rect, wire)
+					length := 12
+					if narrow {
+						length = 8
+					}
+					branch(p, x, rect, wire, float32(length+extra))
 					if !r.EndGroup {
 						p.Line(x, y-8, x, rect.Y+rect.H, 1, wire)
 					}
@@ -339,9 +385,11 @@ func (c *screen) sessionRow(r item, active, narrow bool, widths [3]int, h, margi
 		} else if r.Level > 0 {
 			if !narrow {
 				gap(14)
+			} else if r.Level == 2 {
+				gap(8)
 			}
 		}
-		if !narrow || project || c.host.Size().Peek().Width >= 385 {
+		if !narrow || project || width >= 385 {
 			gap(3)
 			if project {
 				icon("folder", 18, green)
@@ -371,33 +419,41 @@ func (c *screen) sessionRow(r item, active, narrow bool, widths [3]int, h, margi
 					c.archiveTag(r.Session.Source, narrow)
 				}
 				ui.Text(r.Title).Style(flex, s.FontSize(fs), s.FontWeight(weight), s.TextColor(s.Hex("#08151f")), s.SingleLine(true)).TooltipTruncated()
-				if project && r.Env != "" && (len(c.sources) > 1 || len(c.remotes) > 0) && (!narrow || c.host.Size().Peek().Width >= 385) {
+				if project && r.Env != "" && (len(c.sources) > 1 || len(c.remotes) > 0) && (!narrow || width >= 385) {
 					limit := 103
 					if narrow {
 						limit = 75
 					}
 					tag(r.Env, s.Hex("#f0f6ff"), s.Hex("#3968ae"), limit)
 				}
-				if !narrow {
-					if !project {
-						if r.Level == 2 {
-							c.roleTag(r.Session)
-						}
-						c.timestamp(r.Activity)
+				if !narrow && !project && !compactAgent {
+					if r.Level == 2 {
+						c.roleTag(r.Session)
 					}
+					c.timestamp(r.Activity)
 				}
 			})
-			ui.Row().Style(s.Align(s.Center), s.Gap(7)).Children(func() {
+			if group {
+				ui.Text(fmt.Sprintf(w("主会话 + %d 子代理", "Main + %d agents"), r.Total.Agents)).Style(small, s.FontSize(11))
+				if narrow && r.Activity != "" {
+					c.timestamp(r.Activity)
+				}
+			}
+			ui.Row().Style(s.Align(s.Center), s.Gap(5), s.Wrap(r.Level > 0)).Children(func() {
 				switch {
 				case project:
 					ui.Text(fmt.Sprintf(w("%s 个会话", "%s sessions"), grouped(int64(r.Total.Count)))).Style(small, s.FontSize(11))
-					if !narrow || c.host.Size().Peek().Width >= 385 {
+					if !narrow || width >= 385 {
 						c.timestamp(r.Activity)
 					}
 				case group:
-					ui.Text(fmt.Sprintf(w("主会话 + %d 子代理", "Main + %d agents"), r.Total.Agents)).Style(small, s.FontSize(11), s.NoShrink(true))
-					if !narrow {
-						c.modelTag(r.Session, 136)
+					c.modelTag(r.group.models, r.group.efforts, r.group.mixed, 244)
+					if r.group.tiers[0] != "" {
+						ui.Row().Style(s.Gap(5), s.Wrap(true)).Children(func() {
+							for _, label := range r.group.tiers {
+								serviceTierTag(label)
+							}
+						})
 					}
 				default:
 					if r.Level == 0 {
@@ -410,10 +466,13 @@ func (c *screen) sessionRow(r item, active, narrow bool, widths [3]int, h, margi
 							c.roleTag(r.Session)
 						}
 					} else {
-						if narrow && r.Level == 2 {
+						if (narrow || compactAgent) && r.Level == 2 {
 							c.roleTag(r.Session)
 						}
-						c.modelTag(r.Session, 198)
+						if compactAgent {
+							c.timestamp(r.Activity)
+						}
+						c.sessionTags(r.Session, 198)
 					}
 				}
 			})
@@ -444,9 +503,9 @@ func (c *screen) sessionRow(r item, active, narrow bool, widths [3]int, h, margi
 		}
 	})
 }
-func branch(p *ui.Painter, x float32, r ui.Rect, col s.Color) {
+func branch(p *ui.Painter, x float32, r ui.Rect, col s.Color, length float32) {
 	y := r.Y + r.H/2
 	var line ui.Path
-	line.MoveTo(x, r.Y).LineTo(x, y-8).QuadTo(x, y, x+8, y).LineTo(x+12, y)
+	line.MoveTo(x, r.Y).LineTo(x, y-8).QuadTo(x, y, x+8, y).LineTo(x+length, y)
 	p.StrokePath(&line, 1, col)
 }

@@ -130,6 +130,12 @@ func (c *screen) layout() {
 	c.host.SetTheme(&theme)
 	c.host.SetTooltipStyle(tipStyle)
 	size := c.host.Size()
+	// Resizing remounts hover targets before their own size watchers can run.
+	ui.Watch(size.Get, func(_, old ui.Size) {
+		if old.Width > 0 {
+			quietPointerHints()
+		}
+	})
 	ui.Shortcut(0, ui.KeyEscape, func() {
 		switch {
 		case !c.settings.Peek() && c.showModels.Peek():

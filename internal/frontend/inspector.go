@@ -66,7 +66,7 @@ func (c *screen) inspector(narrow bool) {
 							})
 							hintIfTruncated(project, d.Project)
 						}
-						c.modelTag(&d.Session, 196)
+						c.sessionTags(&d.Session, 196)
 						if d.Env != "" && (d.Remote || len(c.sources) > 1) {
 							tag(d.Env, s.Hex("#f0f6ff"), s.Hex("#3968ae"), 125)
 						}
