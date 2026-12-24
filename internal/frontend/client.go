@@ -53,6 +53,8 @@ type screen struct {
 	device                           string
 	location                         *time.Location
 	rangeInfo                        *ui.Signal[Period]
+	dateDraft                        *calendarPicker
+	appliedView                      calendarView
 	chosen                           *ui.Signal[string]
 	showModels                       *ui.Signal[bool]
 	draftFilter                      *ui.Signal[int]

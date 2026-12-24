@@ -170,9 +170,17 @@ func (c *screen) calendarBox(anchor ui.Element, phone bool) {
 		bounds := c.host.Size().Peek()
 		back.Style(s.Background(s.RGBA(20, 52, 52, .20)))
 		if !phone {
-			r := anchor.Bounds()
-			top := min(r.Y+r.H+8, max(float32(12), bounds.Height-560))
-			back.Style(s.Justify(s.Start), s.Align(s.End), s.Padding(top, max(float32(12), bounds.Width-r.X-r.W), 0, 0))
+			// On resize the new toolbar button has no bounds until its first layout.
+			size := anchor.Size()
+			back.Style(s.Justify(s.Start), s.Align(s.End), s.Padding(func() s.Edges {
+				size.Get()
+				r := anchor.Bounds()
+				if r.W == 0 {
+					return s.Pad(12, 12, 0, 0)
+				}
+				top := min(r.Y+r.H+8, max(float32(12), bounds.Height-560))
+				return s.Pad(top, max(float32(12), bounds.Width-r.X-r.W), 0, 0)
+			}))
 		}
 		c.calendar(box, phone)
 	})
@@ -182,7 +190,7 @@ func monthWeeks(start time.Time) int {
 	count := start.AddDate(0, 1, -1).Day()
 	return (offset + count + 6) / 7
 }
-func (c *screen) calendar(box ui.Element, phone bool) {
+func (c *screen) newCalendarPicker() *calendarPicker {
 	w := c.word
 	loc, err := time.LoadLocation(c.preferences.Zone)
 	if err != nil {
@@ -201,34 +209,77 @@ func (c *screen) calendar(box ui.Element, phone bool) {
 	if to.IsZero() {
 		to = from
 	}
-	visible := from
-	daily := ui.NewSignalFunc(map[string]Day{}, nil)
-	month := ui.NewSignal(visible.AddDate(0, 0, 1-visible.Day()))
-	draft := ui.NewSignal(period.Key)
-	start, end := ui.NewSignal(dayText(from)), ui.NewSignal(dayText(to))
+	view := calendarDays
+	if period.Key == "custom" && c.appliedView != calendarDays && c.appliedView.count(calendarRange{from, to}, today) > 0 {
+		view = c.appliedView
+	}
+	return &calendarPicker{
+		today: today, month: ui.NewSignal(monthStart(from)), view: ui.NewSignal(view),
+		draft: ui.NewSignal(period.Key), start: ui.NewSignal(dayText(from)), end: ui.NewSignal(dayText(to)),
+		usage:  ui.NewSignal(&calendarUsage{status: w("正在读取用量…", "Loading usage…")}),
+		anchor: ui.NewSignal(calendarAnchor{}), focusAfterMove: from,
+	}
+}
+
+func (c *screen) loadCalendarUsage(p *calendarPicker) {
+	ctx, stop := context.WithCancel(context.Background())
+	ui.OnCleanup(stop)
+	params := url.Values{"timezone": {c.preferences.Zone}}
+	failed := c.word("用量加载失败", "Usage unavailable")
+	go func() {
+		req, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		var response struct {
+			Days []Day `json:"daily_usage"`
+		}
+		var data *calendarUsage
+		if c.request(req, "/api/daily-usage?"+params.Encode(), nil, &response) != nil {
+			data = &calendarUsage{status: failed}
+		} else {
+			data = calendarTotals(response.Days, p.today)
+		}
+		c.host.Post(func() {
+			if ctx.Err() == nil {
+				p.usage.Set(data)
+			}
+		})
+	}()
+}
+
+func (c *screen) calendar(box ui.Element, phone bool) {
+	// Resizing remounts the dialog. Keep its draft until it actually closes.
+	if c.dateDraft == nil {
+		c.dateDraft = c.newCalendarPicker()
+	}
+	ui.OnCleanup(func() {
+		if !c.dates.Peek() {
+			c.dateDraft = nil
+		}
+	})
+	p := c.dateDraft
+	w := c.word
+	today, month, usage := p.today, p.month, p.usage
+	draft, start, end := p.draft, p.start, p.end
 	startDay := ui.NewMemo(func() time.Time { return parseDay(start.Get()) })
 	endDay := ui.NewMemo(func() time.Time { return parseDay(end.Get()) })
-	var first time.Time
-	focusAfterMove := visible
 	choose := func(key string) {
-		first = time.Time{}
+		p.anchor.Set(calendarAnchor{})
+		p.view.Set(calendarDays)
 		draft.Set(key)
 		if key == "custom" {
 			return
 		}
 		a, b := preset(today, key)
 		if key == "all" {
-			a, b = today, today
-			for date := range daily.Peek() {
-				if v := parseDay(date); !v.IsZero() && v.Before(a) {
-					a = v
-				}
+			a, b = usage.Peek().earliest, today
+			if a.IsZero() {
+				a = today
 			}
 		}
 		start.Set(dayText(a))
 		end.Set(dayText(b))
 		if !a.IsZero() {
-			month.Set(a.AddDate(0, 0, 1-a.Day()))
+			month.Set(monthStart(a))
 		}
 	}
 	valid := func() bool {
@@ -248,55 +299,41 @@ func (c *screen) calendar(box ui.Element, phone bool) {
 			c.params.Del("start")
 			c.params.Del("end")
 		}
+		c.appliedView = p.view.Peek()
 		c.dates.Set(false)
 		c.period.Set(key)
 		c.reload(false)
 	}
-	ctx, stop := context.WithTimeout(context.Background(), 10*time.Second)
-	ui.OnCleanup(stop)
-	params := url.Values{"timezone": {c.preferences.Zone}}
-	go func() {
-		var response struct {
-			Days []Day `json:"daily_usage"`
-		}
-		if c.request(ctx, "/api/daily-usage?"+params.Encode(), nil, &response) != nil {
-			return
-		}
-		byDate := map[string]Day{}
-		for _, d := range response.Days {
-			byDate[d.Date] = d
-		}
-		c.host.Post(func() {
-			if ctx.Err() == nil {
-				daily.Set(byDate)
-			}
-		})
-	}()
+	if usage.Peek().tokens == nil {
+		c.loadCalendarUsage(p)
+	}
 	bounds := c.host.Size().Peek()
 	width := min(float32(712), bounds.Width-24)
 	dayHeight := 55
 	if phone {
 		dayHeight = 43
 	}
+	amountSize := 10
+	if bounds.Width < 375 {
+		amountSize = 9
+	}
 	height := func() float32 {
-		weeks := monthWeeks(month.Get())
+		weeks := 5
+		if p.view.Get() == calendarDays {
+			weeks = monthWeeks(month.Get())
+		}
 		if phone {
 			return min(float32(395+dayHeight*weeks), bounds.Height-24)
 		}
 		return min(float32(298+dayHeight*weeks), max(float32(180), bounds.Height-96))
 	}
 	box.Style(panel, s.Width(width), s.Height(height), s.Padding(0), s.Gap(0), s.Shadow(s.BoxShadow{Y: 9, Blur: 28, Color: s.RGBA(19, 48, 69, .14)}))
-	ui.Row().Style(s.Height(56), s.NoShrink(true), s.Padding(0, 20), s.Align(s.Center), s.BorderColor(edge), s.BorderWidth(0, 0, 1, 0)).Children(func() {
-		ui.Text(w("选择日期范围", "Choose date range")).Style(s.FontSize(17), s.FontWeight(s.Bold), flex)
-		if phone {
-			iconButton("close", w("取消", "Cancel"), 27, func() { c.dates.Set(false) })
-		}
-	})
+	c.calendarHeading(p, phone)
 	shortcuts := func() {
 		ui.Dynamic(func() {
 			for i, key := range []string{"today", "7d", "week", "month", "30d", "all", "custom"} {
 				label := []string{w("今天", "Today"), w("近 7 天", "7d"), w("本周", "Week"), w("本月", "Month"), w("近 30 天", "30d"), w("全部", "All"), w("自定义", "Custom")}[i]
-				st := s.Of(control, s.BorderWidth(0), s.Justify(s.Start))
+				st := s.Of(control, s.BorderColor(s.Transparent), s.Background(s.Transparent), s.Justify(s.Start))
 				if phone {
 					if key == "custom" && c.lang.Peek() == "en" {
 						label = "…"
@@ -310,9 +347,12 @@ func (c *screen) calendar(box ui.Element, phone bool) {
 					st = s.Of(st, flex, s.Justify(s.Center), s.Height(32), s.Padding(0, 2), s.FontSize(12))
 				}
 				if key == draft.Get() {
-					st = s.Of(st, s.Background(highlight), s.TextColor(green), s.FontWeight(s.Bold))
+					st = s.Of(st, s.Background(s.Hex("#dcf6eb")), s.BorderColor(s.Hex("#cceee1")), s.TextColor(green), s.FontWeight(s.Bold))
 				}
-				ui.Button(label).OnClick(func() { choose(key) }).Style(st)
+				b := ui.Button(label).OnClick(func() { choose(key) }).Style(st)
+				if !phone && key == draft.Get() {
+					b.Children(func() { spacer(); icon("check", 15, green) })
+				}
 			}
 
 		})
@@ -323,65 +363,51 @@ func (c *screen) calendar(box ui.Element, phone bool) {
 		}
 		ui.Row().Style(s.NoShrink(true), s.Align(s.Stretch)).Children(func() {
 			if !phone {
-				ui.Column().Style(s.Width(144), s.Gap(4), s.Padding(13, 10), s.BorderWidth(0, 0, 0, 1), s.BorderColor(edge)).Children(shortcuts)
+				ui.Column().Style(s.Width(144), s.Background(s.Hex("#f8fbfc")), s.Gap(5), s.Padding(14, 10), s.BorderWidth(0, 0, 0, 1), s.BorderColor(edge)).Children(shortcuts)
 			}
 			ui.Column().Style(flex, s.Padding(14), s.Gap(0)).Children(func() {
-				ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Height(36)).Children(func() {
-					iconButton("left", w("上个月", "Previous month"), 32, func() { month.Set(month.Peek().AddDate(0, -1, 0)) })
-					ui.Button(func() string { return month.Get().Format("2006") }).Label(w("选择年份", "Year")).Style(control, s.Height(35), s.Padding(0, 10), s.FontWeight(s.Semibold)).PopoverMenuButton(func(menu *ui.Menu) {
-						current := month.Peek()
-						for year := current.Year() + 1; year >= current.Year()-9; year-- {
-							menu.Item(fmt.Sprint(year)).Radio(year == current.Year()).OnClick(func() { month.Set(current.AddDate(year-current.Year(), 0, 0)) })
-						}
-					})
-					ui.Button(func() string { return month.Get().Format(w("1月", "Jan")) }).Label(w("选择月份", "Month")).Style(control, s.Height(35), s.Padding(0, 10), s.FontWeight(s.Semibold)).PopoverMenuButton(func(menu *ui.Menu) {
-						current := month.Peek()
-						for i := range 12 {
-							next := current.AddDate(0, i+1-int(current.Month()), 0)
-							menu.Item(next.Format(w("1月", "Jan"))).Radio(next == current).OnClick(func() { month.Set(next) })
-						}
-					})
-					iconButton("chevron", w("下个月", "Next month"), 32, func() { month.Set(month.Peek().AddDate(0, 1, 0)) })
-					spacer()
-					ui.Button(w("回到今天", "Today")).Style(control, s.Height(30), s.Padding(0, 6), s.BorderWidth(0), s.TextColor(green), s.FontSize(12)).OnClick(func() { month.Set(today.AddDate(0, 0, 1-today.Day())) })
-				})
-				ui.Row().Style(s.Height(40), s.Align(s.Center)).Children(func() {
-					for i, day := range []string{"一", "二", "三", "四", "五", "六", "日"} {
-						ui.Text(w(day, []string{"Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"}[i])).Style(small, flex, s.TextAlign(s.Center))
-					}
-				})
+				ui.DynamicOn(p.view.Get, func(view calendarView) { c.calendarNav(p, view, phone) })
+				page := ui.NewMemo(func() time.Time { return p.view.Get().pageStart(month.Get()) })
 				ui.Dynamic(func() {
-					m := month.Get()
-					data := daily.Get()
+					m := page.Get()
+					data := usage.Get()
+					if p.view.Get() != calendarDays {
+						c.calendarPeriods(p, data, phone)
+						return
+					}
+					p.cells = nil
+					ui.Row().Style(s.Height(40), s.Align(s.Center)).Children(func() {
+						for i, day := range []string{"一", "二", "三", "四", "五", "六", "日"} {
+							ui.Text(w(day, []string{"Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"}[i])).Style(small, flex, s.TextAlign(s.Center))
+						}
+					})
+					visible := parseDay(start.Peek())
+					if monthStart(visible) != m {
+						visible = m
+					}
+					cellHint := calendarCellHints(p.keyboard)
 					var cells [42]ui.Element
 					grid := m.AddDate(0, 0, -(int(m.Weekday())+6)%7)
-					var monthly, yearly int64
-					for key, d := range data {
-						if strings.HasPrefix(key, m.Format("2006-")) {
-							yearly += d.Usage.Total
-						}
-						if strings.HasPrefix(key, m.Format("2006-01")) {
-							monthly += d.Usage.Total
-						}
-					}
+					monthly, monthHint := data.value(m.Format("2006-01"))
+					yearly, yearHint := data.value(m.Format("2006"))
 					for row := range monthWeeks(m) {
 						ui.Row().Style(s.Height(dayHeight), s.NoShrink(true)).Children(func() {
 							for col := range 7 {
 								day := grid.AddDate(0, 0, 7*row+col)
 								key := day.Format(time.DateOnly)
-								amount := data[key].Usage.Total
+								amount, detail := data.value(key)
+								if day.After(today) || (data.status == "" && data.tokens[key] == 0) {
+									amount = ""
+								}
 								selection := func() daySelection { return selectionOn(day, startDay.Get(), endDay.Get()) }
-								label := key + "  ·  " + grouped(amount) + " tokens"
+								label := key + "  ·  " + detail
 								hovered := ui.NewSignal(false)
 								b := calendarDayButton(dayHeight, col, selection).Label(label).
-									TabStop(day == visible || day == m && (visible.Month() != m.Month() || visible.Year() != m.Year())).
+									TabStop(day == visible).
 									OnHover(func(on bool) { hovered.Set(on) })
-								hintFor(b, label)
+								cellHint(b, label)
 								cells[7*row+col] = b
-								if day == focusAfterMove {
-									b.AutoFocus(ui.FocusOptions{FocusVisible: day != visible})
-									focusAfterMove = time.Time{}
-								}
+								p.focusCell(b, day)
 								b.OnKey(func(e ui.KeyEvent) bool {
 									next, ok := moveDay(day, e.Key)
 									if !ok {
@@ -390,24 +416,11 @@ func (c *screen) calendar(box ui.Element, phone bool) {
 									if next.Month() == m.Month() && next.Year() == m.Year() {
 										cells[int(next.Sub(grid).Hours()/24)].Focus(ui.FocusOptions{FocusVisible: true})
 									} else {
-										focusAfterMove = next
-										month.Set(next.AddDate(0, 0, 1-next.Day()))
+										p.show(calendarDays, next, true)
 									}
 									return true
 								})
-								b.OnClick(func() {
-									draft.Set("custom")
-									if first.IsZero() {
-										first = day
-										start.Set(dayText(day))
-										end.Set(dayText(day))
-									} else {
-										a, z := orderedDays(first, day)
-										start.Set(dayText(a))
-										end.Set(dayText(z))
-										first = time.Time{}
-									}
-								}).Children(func() {
+								b.OnClick(func() { p.pick(day) }).Children(func() {
 									ui.Column().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
 										ui.Text(fmt.Sprint(day.Day())).Style(s.FontSize(13), s.FontWeight(s.Medium), s.TextColor(func() s.Color {
 											if selection().endpoint() || hovered.Get() {
@@ -421,11 +434,7 @@ func (c *screen) calendar(box ui.Element, phone bool) {
 											}
 											return ink
 										}))
-										text := ""
-										if amount > 0 {
-											text = compact(amount)
-										}
-										ui.Text(text).Style(s.FontSize(10), s.Height(13), s.TextColor(func() s.Color {
+										ui.Text(amount).Style(s.FontSize(amountSize), s.Height(13), s.TextColor(func() s.Color {
 											if selection().endpoint() || hovered.Get() {
 												return paper
 											}
@@ -437,10 +446,14 @@ func (c *screen) calendar(box ui.Element, phone bool) {
 						})
 					}
 					ui.Row().Style(s.Align(s.Center), s.Height(46), s.Gap(9)).Children(func() {
-						ui.Text(w("每日用量 · tokens", "Daily usage · tokens")).Style(small, flex)
-						hintFor(ui.Text(w("本月 ", "Month ")+compact(monthly)).Style(small), grouped(monthly)+" tokens")
+						caption := w("每日用量 · tokens", "Daily usage · tokens")
+						if bounds.Width < 375 {
+							caption = w("每日用量", "Daily")
+						}
+						ui.Text(caption).Style(small, flex)
+						hintFor(ui.Text(w("本月 ", "Month ")+monthly).Style(small), monthHint)
 						ui.Box().Style(s.Width(1), s.Height(14), s.Background(edge))
-						hintFor(ui.Text(w("本年 ", "Year ")+compact(yearly)).Style(small), grouped(yearly)+" tokens")
+						hintFor(ui.Text(w("本年 ", "Year ")+yearly).Style(small), yearHint)
 					})
 				})
 			})
@@ -451,15 +464,22 @@ func (c *screen) calendar(box ui.Element, phone bool) {
 			label := []string{w("开始日期", "Start date"), w("结束日期", "End date")}[i]
 			ui.Column().Style(flex, s.Gap(4)).Children(func() {
 				ui.Text(label).Style(small)
-				ui.Row().Style(s.Height(41), s.Align(s.Center), s.BorderWidth(1), s.BorderColor(edge), s.Radius(9), s.Padding(0, 9), s.Gap(7), s.FocusWithin(s.BorderColor(mint))).Children(func() {
-					icon("calendar", 17, faded)
-					ui.TextInput(value).Placeholder("YYYY/MM/DD").OnSubmit(apply).Label(label).OnChange(func() {
-						draft.Set("custom")
-						first = time.Time{}
-						if t := parseDay(start.Peek()); !t.IsZero() {
-							month.Set(t.AddDate(0, 0, 1-t.Day()))
-						}
-					}).Style(flex, s.Height(36), s.Padding(0), s.FontSize(13), s.Background(s.Transparent), s.BorderWidth(0))
+				ui.DynamicOn(p.view.Get, func(view calendarView) {
+					if view != calendarDays {
+						c.periodField(p, i == 0, value)
+						return
+					}
+					ui.Row().Style(s.Height(41), s.Align(s.Center), s.BorderWidth(1), s.BorderColor(edge), s.Radius(9), s.Padding(0, 9), s.Gap(7), s.FocusWithin(s.BorderColor(mint))).Children(func() {
+						icon("calendar", 17, faded)
+						ui.TextInput(value).Placeholder("YYYY/MM/DD").OnSubmit(apply).Label(label).OnChange(func() {
+							draft.Set("custom")
+							p.anchor.Set(calendarAnchor{})
+							p.view.Set(calendarDays)
+							if t := parseDay(start.Peek()); !t.IsZero() {
+								month.Set(monthStart(t))
+							}
+						}).Style(flex, s.Height(36), s.Padding(0), s.FontSize(13), s.Background(s.Transparent), s.BorderWidth(0))
+					})
 				})
 			})
 		}
@@ -480,6 +500,9 @@ func (c *screen) dateActions(valid func() bool, apply func(), start, end *ui.Sig
 		}
 		if a.IsZero() {
 			return w("全部日期", "All dates")
+		}
+		if a == b {
+			return w("已选 1 天", "1 day")
 		}
 		return fmt.Sprintf(w("已选 %d 天", "%d days"), int(b.Sub(a).Hours()/24)+1)
 	}).Style(small, s.Width(87), s.TextAlign(s.Center), s.MarginBottom(9))

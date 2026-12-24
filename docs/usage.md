@@ -43,6 +43,10 @@ The server checks Host, Origin and browser request context. For writes, the clie
 
 The overview defaults to **By project**. Switch to **By session** for a flat list, or expand project groups to inspect a main thread and its subagents.
 
+Open the date picker and choose **Day**, **Month**, or **Year**. Choose one month or year and press **Apply** for that period alone. To select a range, click the first and last periods in either order, even across pages. Hover over a second period or move with the arrow keys to preview the range and its total. Click either date at the bottom to adjust that end. **Full year** selects the year shown in the month view. The current month and year end today in your display timezone.
+
+The bars compare token usage with the largest total on the page. Hover or focus a month or year to see the exact count. Only **Apply** updates the dashboard.
+
 The top metrics follow the selected date range and filters across all result pages. Select a session to see its own usage, cost breakdown, timeline, and further metadata. A session group's total includes its main thread and subagents. The selected main-thread detail shows only that thread's own usage.
 
 Preferences include English/Chinese and a saved display timezone.
