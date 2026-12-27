@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"maps"
 	"os"
 	"path/filepath"
@@ -44,49 +45,48 @@ func (m *metadata) read(home string, old metadata, force bool) {
 	}
 }
 
-// Only single-file sessions can be reused by file identity. Parent and fork
-// evidence must always be resolved against the current set of files.
+// Each parsed file is immutable. Use the first file as a lookup key, then
+// compare every part of a resumed session before reusing its merged history.
 type cachedSession struct {
-	merged *logFile
-	record entry
-	tiers  []tierChange
-	title  string
+	parts          []*logFile
+	merged, parent *logFile
+	record         entry
+	tiers          []tierChange
+	title          string
 }
 
 func (a *Engine) addLocal(pub *publication, meta metadata, files []*logFile, keep map[*logFile]cachedSession) error {
-	changes, titles := meta.changes, meta.titles
-	unique := make(map[string]*logFile, len(files))
+	groups := make(map[string][]*logFile, len(files))
 	for _, file := range files {
-		if _, dup := unique[file.ID]; dup {
-			unique[file.ID] = nil
-		} else {
-			unique[file.ID] = file
-		}
+		groups[file.ID] = append(groups[file.ID], file)
 	}
-	pending := make([]*logFile, 0, len(files))
-	byID := make(map[string]*logFile, len(unique))
-	for _, file := range files {
-		old, ok := a.localCache[file]
-		if ok && unique[file.ID] != nil && slices.Equal(old.tiers, changes[file.ID]) {
-			byID[file.ID] = old.merged
+	byID := make(map[string]*logFile, len(groups))
+	for id, parts := range groups {
+		slices.SortFunc(parts, func(a, b *logFile) int {
+			return cmp.Or(cmp.Compare(a.Start, b.Start), cmp.Compare(a.Path, b.Path))
+		})
+		old := a.localCache[parts[0]]
+		if slices.Equal(old.parts, parts) && slices.Equal(old.tiers, meta.changes[id]) {
+			byID[id] = old.merged
 		} else {
-			pending = append(pending, file)
+			byID[id] = merge(parts, meta.changes[id])
 		}
-	}
-	if len(pending) > 0 {
-		maps.Copy(byID, merge(pending, changes))
 	}
 	for _, id := range slices.Sorted(maps.Keys(byID)) {
-		raw, f := unique[id], byID[id]
+		parts, f := groups[id], byID[id]
+		raw := parts[0]
 		old := a.localCache[raw]
-		title := titles[id]
-		if old.merged == f && old.title == title && !f.Agent && f.Fork == "" {
+		title := meta.titles[id]
+		// A child depends on the parent's events and tiers, even if its own
+		// log did not change. This also catches a missing parent reappearing.
+		parent := byID[cmp.Or(f.Fork, f.Parent)]
+		if old.merged == f && old.title == title && old.parent == parent {
 			pub.local = append(pub.local, old.record.d)
 			pub.records = append(pub.records, old.record)
 			keep[raw] = old
 			continue
 		}
-		d, err := a.price.normalize(f, byID)
+		d, err := a.price.normalize(f, parent)
 		if err != nil {
 			return err
 		}
@@ -95,8 +95,9 @@ func (a *Engine) addLocal(pub *publication, meta metadata, files []*logFile, kee
 		}
 		pub.local = append(pub.local, d)
 		pub.include(d, true)
-		if raw != nil {
-			keep[raw] = cachedSession{merged: f, record: pub.records[len(pub.records)-1], tiers: changes[id], title: title}
+		keep[raw] = cachedSession{
+			parts: parts, merged: f, parent: parent,
+			record: pub.records[len(pub.records)-1], tiers: meta.changes[id], title: title,
 		}
 	}
 	return nil

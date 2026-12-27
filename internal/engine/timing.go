@@ -39,8 +39,7 @@ func (r *requestTimer) observe(row *lineRecord) {
 		case "user_message", "user_input", "human_message":
 			r.Boundary = max(r.Boundary, at)
 		case "item_completed":
-			var item struct{ Type string }
-			if json.Unmarshal(p.Item, &item) == nil && (item.Type == "AgentMessage" || item.Type == "Reasoning") && r.output(at) && p.Started > 0 && p.Started <= at && at-p.Started <= 3600000 && (r.FirstStart == 0 || r.FirstStart > p.Started) {
+			if (p.Item == "AgentMessage" || p.Item == "Reasoning") && r.output(at) && p.Started > 0 && p.Started <= at && at-p.Started <= 3600000 && (r.FirstStart == 0 || r.FirstStart > p.Started) {
 				r.FirstStart = p.Started
 			}
 		}

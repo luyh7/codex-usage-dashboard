@@ -54,19 +54,17 @@ func tiers(home string) map[string][]tierChange {
 	return out
 }
 
-func merge(raw []*logFile, changes map[string][]tierChange) map[string]*logFile {
-	slices.SortFunc(raw, func(a, b *logFile) int { return cmp.Or(cmp.Compare(a.Start, b.Start), cmp.Compare(a.Path, b.Path)) })
-	byID := make(map[string]*logFile, len(raw))
-	for _, part := range raw {
-		f := byID[part.ID]
-		if f == nil {
-			v := *part
-			v.Events = slices.Clip(part.Events)
-			v.Tasks = slices.Clone(part.Tasks)
-			v.Tiers = slices.Clone(part.Tiers)
-			byID[part.ID] = &v
-			continue
-		}
+func merge(parts []*logFile, changes []tierChange) *logFile {
+	order := func(a, b Event) int { return cmp.Compare(a.Time, b.Time) }
+	if len(parts) == 1 && len(changes) == 0 && slices.IsSortedFunc(parts[0].Events, order) {
+		return parts[0]
+	}
+	// Sorting, deduplication and tier overrides must not mutate parsed rows.
+	f := *parts[0]
+	f.Events = slices.Clone(f.Events)
+	f.Tasks = slices.Clone(f.Tasks)
+	f.Tiers = slices.Clone(f.Tiers)
+	for _, part := range parts[1:] {
 		f.Path = part.Path
 		f.CLI = cmp.Or(part.CLI, f.CLI)
 		f.ParseErrors += part.ParseErrors
@@ -85,29 +83,25 @@ func merge(raw []*logFile, changes map[string][]tierChange) map[string]*logFile 
 		f.Events = append(f.Events, part.Events...)
 		f.Tasks = append(f.Tasks, part.Tasks...)
 		f.Tiers = append(f.Tiers, part.Tiers...)
+	}
+	if len(parts) > 1 {
 		seen := map[Event]bool{}
 		f.Events = slices.DeleteFunc(f.Events, func(v Event) bool { dup := seen[v]; seen[v] = true; return dup })
 		f.Tasks = slices.Compact(f.Tasks)
 	}
-	for _, f := range byID {
-		order := func(a, b Event) int { return cmp.Compare(a.Time, b.Time) }
-		if !slices.IsSortedFunc(f.Events, order) {
-			f.Events = slices.Clone(f.Events)
-			slices.SortStableFunc(f.Events, order)
-		} else if len(changes[f.ID]) > 0 {
-			f.Events = slices.Clone(f.Events)
-		}
-		if len(changes[f.ID]) > 0 {
-			f.Tiers = append(f.Tiers, changes[f.ID]...)
-			slices.SortStableFunc(f.Tiers, func(a, b tierChange) int { return cmp.Compare(a.At, b.At) })
-			for i, e := range f.Events {
-				if v := tierAt(f, e.Time); v != "" {
-					f.Events[i].Tier = v
-				}
+	if !slices.IsSortedFunc(f.Events, order) {
+		slices.SortStableFunc(f.Events, order)
+	}
+	if len(changes) > 0 {
+		f.Tiers = append(f.Tiers, changes...)
+		slices.SortStableFunc(f.Tiers, func(a, b tierChange) int { return cmp.Compare(a.At, b.At) })
+		for i, e := range f.Events {
+			if v := tierAt(&f, e.Time); v != "" {
+				f.Events[i].Tier = v
 			}
 		}
 	}
-	return byID
+	return &f
 }
 func tierAt(f *logFile, t int64) string {
 	for i := len(f.Tiers) - 1; i >= 0; i-- {
@@ -157,10 +151,9 @@ func delta(total, prev Usage) (Usage, bool) {
 func requestOK(u Usage) bool {
 	return u.Valid() && u.Total == u.Input+u.Output && u.Cached <= u.Input && u.Write <= u.Input && u.Reason <= u.Output
 }
-func (p *Pricing) normalize(f *logFile, byID map[string]*logFile) (*Detail, error) {
+func (p *Pricing) normalize(f, parent *logFile) (*Detail, error) {
 	d := f.Detail
 	d.Resolved = true
-	d.Events = slices.Clone(f.Events)
 	var prev Usage
 	if len(d.Events) > 0 {
 		d.BranchUsage = d.Events[len(d.Events)-1].Total
@@ -168,7 +161,6 @@ func (p *Pricing) normalize(f *logFile, byID map[string]*logFile) (*Detail, erro
 	child := d.Agent || d.Fork != ""
 	inheritedTier := ""
 	if child {
-		parent := byID[cmp.Or(d.Fork, d.Parent)]
 		var before Usage
 		if parent != nil {
 			fork := instant(d.Created)
@@ -207,6 +199,8 @@ func (p *Pricing) normalize(f *logFile, byID map[string]*logFile) (*Detail, erro
 			return &d, nil
 		}
 	}
+	// Only copy the suffix we will modify. Inherited events stay in the raw log.
+	d.Events = slices.Clone(d.Events)
 	for i, e := range d.Events {
 		v, reset := delta(e.Total, prev)
 		if !child && (i == 0 || reset) && e.Last != (Usage{}) && e.Total.Sub(e.Last).Add(e.Last) == e.Total && (i == 0 || requestOK(e.Last)) {

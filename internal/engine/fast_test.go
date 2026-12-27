@@ -207,3 +207,34 @@ func TestTierCacheTracksWALAndDeletion(t *testing.T) {
 		t.Fatal("deleted billing override still used")
 	}
 }
+
+func TestReuseMergedParentAndChildUntilInputsChange(t *testing.T) {
+	home := t.TempDir()
+	a := testEngine(t, t.TempDir(), home)
+	// A resumed session can have both a compressed and a plain rollout.
+	first := logHeader("parent") + token(1, "gpt-5", firstAt)
+	writeLog(t, home, "base", first, true)
+	tail := writeLog(t, home, "resume", first+token(2, "gpt-5", nextAt), false)
+	child := `{"timestamp":"2026-07-11T00:00:00Z","type":"session_meta","payload":{"id":"child","parent_thread_id":"parent"}}
+` + token(2, "gpt-5", nextAt) + token(3, "gpt-5", nextAt)
+	writeLog(t, home, "child", child, false)
+	refresh(t, a)
+	initial := a.current.Load().local
+	if len(initial) != 2 || initial[0].Usage.Total != 110 || initial[1].Usage.Total != 220 {
+		t.Fatal("wrong initial usage after merging and subtracting inherited events")
+	}
+	writeLog(t, home, "unrelated", logHeader("unrelated"), false)
+	refresh(t, a)
+	next := a.current.Load().local
+	if next[0] != initial[0] || next[1] != initial[1] {
+		t.Error("unrelated update rebuilt the parent or child timeline")
+	}
+	if err := os.Remove(tail); err != nil {
+		t.Fatal(err)
+	}
+	refresh(t, a)
+	after := a.current.Load().local
+	if after[0].Usage.Total != 330 || after[1].Usage.Total != 110 || initial[0].Usage.Total != 110 || initial[1].Usage.Total != 220 {
+		t.Fatal("parent change left stale child usage or mutated the previous publication")
+	}
+}

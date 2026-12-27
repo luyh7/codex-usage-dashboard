@@ -414,6 +414,8 @@ func (a *Engine) Refresh(force bool) (err error) {
 	var cursor atomic.Uint64
 	for range min(6, runtime.GOMAXPROCS(0), len(work)) {
 		workers.Go(func() {
+			var parser logParser
+			defer parser.close()
 			for {
 				idx := int(cursor.Add(1) - 1)
 				if idx >= len(work) {
@@ -424,7 +426,7 @@ func (a *Engine) Refresh(force bool) (err error) {
 				if force || prev != nil && prev.EnvID != w.src.ID {
 					prev = nil
 				}
-				file, err := parse(w.path, w.kind, w.src, w.info, prev)
+				file, err := parser.parse(w.path, w.kind, w.src, w.info, prev)
 				lock.Lock()
 				if err != nil {
 					failed = err

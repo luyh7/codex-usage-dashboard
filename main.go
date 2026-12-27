@@ -21,6 +21,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"runtime"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"syscall"
@@ -192,6 +193,11 @@ func main() {
 			app.PrintSummary(os.Stdout)
 		}
 		return
+	}
+	// Between refreshes the index stays live, but parsing buffers are garbage.
+	// Target 50% heap growth between collections unless the user chose GOGC.
+	if _, configured := os.LookupEnv("GOGC"); !configured {
+		debug.SetGCPercent(50)
 	}
 	listener, err := net.Listen("tcp", net.JoinHostPort(*host, strconv.Itoa(*port)))
 	if err != nil {

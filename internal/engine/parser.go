@@ -36,15 +36,24 @@ func add(a []string, v string) []string {
 	return a
 }
 func clean(s string, n int) string {
-	s = strings.Join(strings.Fields(s), " ")
-	if len(s) > n {
-		v := []rune(s)
-		if len(v) > n {
-			return string(v[:n-1]) + "…"
+	// Only a preview is retained. Avoid splitting an entire long response
+	// into words and runes before truncating it.
+	preview := make([]rune, 0, min(n, len(s)))
+	for word := range strings.FieldsSeq(s) {
+		if len(preview) > 0 && len(preview) < n {
+			preview = append(preview, ' ')
+		}
+		for _, r := range word {
+			if len(preview) == n {
+				preview[n-1] = '…'
+				return string(preview)
+			}
+			preview = append(preview, r)
 		}
 	}
-	return s
+	return string(preview)
 }
+
 func prompt(s string) string {
 	s = strings.TrimSpace(s)
 	for _, tag := range []string{"environment_context", "in-app-browser-context", "external_codex_apps_open_page"} {
@@ -79,9 +88,23 @@ type relation struct {
 	Nick   string `json:"agent_nickname"`
 	Role   string `json:"agent_role"`
 }
+
+// Item bodies may contain screenshots or entire tool results. Only the kind
+// affects timing. As before, an unknown item shape does not invalidate its row.
+type itemKind string
+
+func (k *itemKind) UnmarshalJSON(b []byte) error {
+	var v struct{ Type string }
+	if json.Unmarshal(b, &v) != nil {
+		v.Type = ""
+	}
+	*k = itemKind(v.Type)
+	return nil
+}
+
 type message struct {
 	Started                               int64 `json:"started_at_ms"`
-	Item                                  json.RawMessage
+	Item                                  itemKind
 	Usage                                 json.RawMessage
 	Type, ID, Timestamp, Role, Name, Text string
 	Message                               string
@@ -106,6 +129,25 @@ type message struct {
 		Generation int64 `json:"generation_duration_ms"`
 	}
 }
+
+func messageText(content json.RawMessage) string {
+	var parts []struct{ Text string }
+	if json.Unmarshal(content, &parts) != nil {
+		var text string
+		json.Unmarshal(content, &text)
+		return text
+	}
+	if len(parts) == 1 {
+		return parts[0].Text
+	}
+	var text strings.Builder
+	for _, part := range parts {
+		text.WriteString(part.Text)
+		text.WriteByte('\n')
+	}
+	return text.String()
+}
+
 type tierChange struct {
 	At   int64
 	Tier string
@@ -195,19 +237,10 @@ func (f *logFile) consume(row *lineRecord, line []byte) error {
 	case "function_call", "custom_tool_call":
 		f.Tools[cmp.Or(p.Name, p.Type)]++
 	case "message":
-		var parts []struct{ Text string }
-		var body string
-		if json.Unmarshal(p.Content, &parts) == nil {
-			for _, part := range parts {
-				body += part.Text + "\n"
-			}
-		} else {
-			json.Unmarshal(p.Content, &body)
-		}
 		if p.Role == "user" && f.Prompt == "" {
-			f.Prompt = prompt(body)
+			f.Prompt = prompt(messageText(p.Content))
 		} else if p.Role == "assistant" {
-			f.Answer = clean(body, 260)
+			f.Answer = clean(messageText(p.Content), 260)
 		}
 	case "user_message", "user_input", "human_message":
 		if f.Prompt == "" {
@@ -237,11 +270,6 @@ func (f *logFile) consume(row *lineRecord, line []byte) error {
 					i.Request, i.Generation = duration, generation
 				}
 			}
-			if f.Events == nil {
-				// Scale the initial reservation to the log, with a small cap for
-				// prompt-heavy sessions. Empty logs never allocate an event slice.
-				f.Events = make([]Event, 0, min(128, 1+f.Size/int64(len(line))))
-			}
 			f.Events = append(f.Events, Event{Timestamp: t, Time: ts, Model: f.Model, Tier: f.Tier, Total: i.Total, Last: i.Last, Window: i.Window, Duration: i.Request, Generation: i.Generation})
 		}
 	}
@@ -259,7 +287,76 @@ func marker(file *os.File, n int64) string {
 
 var readers = sync.Pool{New: func() any { return bufio.NewReaderSize(nil, 64<<10) }}
 
-func parse(path, kind string, src Source, st os.FileInfo, prev *logFile) (*logFile, error) {
+// One parser per refresh worker. Reuse scratch space across its files, but
+// don't keep decompression windows or large records in the idle dashboard.
+type logParser struct {
+	decoder *zstd.Decoder
+	line    bytes.Buffer
+	events  []Event
+}
+
+func (p *logParser) close() {
+	if p.decoder != nil {
+		p.decoder.Close()
+	}
+}
+
+// For JSONL records spanning multiple reads, discard plain string fragments
+// only in fields the index never reads. Keep the opening quote, so the next
+// fragment can continue the same value. Escapes, control bytes and unfamiliar
+// layouts go through the normal JSON decoder unchanged.
+func trimBlob(b *bytes.Buffer, prior int) {
+	line := b.Bytes()
+	start := max(0, prior-1)
+	i := bytes.LastIndexByte(line[start:], '"')
+	if i < 0 {
+		return
+	}
+	prefix := line[:start+i+1]
+	if !bytes.HasSuffix(prefix, []byte(`"image_url":"`)) &&
+		!bytes.HasSuffix(prefix, []byte(`"url":"`)) &&
+		!bytes.HasSuffix(prefix, []byte(`"result":"`)) &&
+		!bytes.HasSuffix(prefix, []byte(`"output":"`)) &&
+		!bytes.HasSuffix(prefix, []byte(`"data":"`)) {
+		return
+	}
+	for _, c := range line[len(prefix):] {
+		if c < ' ' || c > '~' || c == '\\' {
+			return
+		}
+	}
+	b.Truncate(len(prefix))
+}
+
+func (p *logParser) readLine(r *bufio.Reader) ([]byte, error) {
+	part, err := r.ReadSlice('\n')
+	if err != bufio.ErrBufferFull {
+		return part, err
+	}
+	p.line.Reset()
+	// Count the original bytes even when skipping an embedded image.
+	for n := 0; ; {
+		if n < 32<<20 {
+			prior := p.line.Len()
+			p.line.Write(part)
+			n += len(part)
+			if err == bufio.ErrBufferFull {
+				trimBlob(&p.line, prior)
+			}
+		}
+		if err != bufio.ErrBufferFull {
+			break
+		}
+		part, err = r.ReadSlice('\n')
+	}
+	line := p.line.Bytes()
+	if p.line.Cap() > 512<<10 {
+		p.line = bytes.Buffer{}
+	}
+	return line, err
+}
+
+func (p *logParser) parse(path, kind string, src Source, st os.FileInfo, prev *logFile) (*logFile, error) {
 	file, err := os.Open(path)
 	if err != nil {
 		return nil, err
@@ -278,34 +375,32 @@ func parse(path, kind string, src Source, st os.FileInfo, prev *logFile) (*logFi
 		f.Tasks = slices.Clip(f.Tasks)
 		f.Tiers = slices.Clip(f.Tiers)
 	}
+	if off == 0 {
+		// Image-heavy files can have very few events. Grow scratch space by
+		// actual event count instead of reserving based on file size.
+		f.Events = p.events[:0]
+	}
 	f.Size = st.Size()
 	f.Modified = st.ModTime().UnixNano()
 	f.Marker = marker(file, f.Size)
 	var r io.Reader = io.NewSectionReader(file, off, f.Size-off)
 	if compressed {
-		z, err := zstd.NewReader(r, zstd.WithDecoderConcurrency(1), zstd.WithDecoderMaxMemory(256<<20))
+		if p.decoder == nil {
+			p.decoder, err = zstd.NewReader(r, zstd.WithDecoderConcurrency(1), zstd.WithDecoderMaxMemory(256<<20))
+		} else {
+			err = p.decoder.Reset(r)
+		}
 		if err != nil {
 			return nil, err
 		}
-		defer z.Close()
-		r = z
+		r = p.decoder
 	}
 	reader := readers.Get().(*bufio.Reader)
 	reader.Reset(r)
 	defer func() { reader.Reset(nil); readers.Put(reader) }()
 	var row lineRecord
 	for {
-		line, err := reader.ReadSlice('\n')
-		if err == bufio.ErrBufferFull {
-			tmp := bytes.Clone(line)
-			for err == bufio.ErrBufferFull {
-				line, err = reader.ReadSlice('\n')
-				if len(tmp) < 32<<20 {
-					tmp = append(tmp, line...)
-				}
-			}
-			line = tmp
-		}
+		line, err := p.readLine(reader)
 		if len(line) > 0 {
 			f.Complete = line[len(line)-1] == '\n'
 			if err := f.consume(&row, line); err != nil {
@@ -318,6 +413,12 @@ func parse(path, kind string, src Source, st os.FileInfo, prev *logFile) (*logFi
 		if err != nil {
 			return nil, err
 		}
+	}
+	if off == 0 && cap(f.Events) <= 1024 {
+		// Publish a right-sized copy and reuse only small buffers. A long
+		// timeline can go directly into the index without another copy.
+		p.events = f.Events[:0]
+		f.Events = append([]Event(nil), f.Events...)
 	}
 	f.Source = kind
 	f.Path = path
