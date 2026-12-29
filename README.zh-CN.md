@@ -28,7 +28,13 @@
   <img src="assets/readme/overview-zh.png" alt="界面示例：按项目分组、展开的主会话与子代理、用量统计和会话详情。截图使用演示数据。" width="1600">
 </p>
 
-<p align="center"><sub>界面示例，截图使用演示数据。</sub></p>
+<p align="center"><strong>你的 Codex 这一周烧了多少 Token？🌙</strong></p>
+
+<p align="center">
+  <img src="assets/readme/share-zh.png" alt="像素夜景分享图，示例数据为近 7 天使用 12.84M Token，估算费用 21.21 美元，共 10 个会话，缓存命中率 89.5%。" width="520">
+</p>
+
+<p align="center"><sub>主页和分享图均使用演示数据。</sub></p>
 
 ## 快速开始
 
@@ -72,10 +78,6 @@ node bin/install.js --offline --runtime-manifest dist/release/manifest.json
 ### 分享用量
 
 点击主页右上角的「分享」，把当前筛选结果保存为 PNG，或直接复制图片。取消勾选「显示费用」后，图片会改为显示输出 Token 数。图片在本机生成，只包含时段和汇总数据。
-
-<p align="center">
-  <img src="assets/readme/share-zh.png" alt="像素夜景分享图，示例数据为近 7 天使用 12.84M Token，估算费用 21.21 美元，共 10 个会话，缓存命中率 89.5%。" width="800">
-</p>
 
 ## 数据留在本地
 
