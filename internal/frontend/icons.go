@@ -25,6 +25,7 @@ var wordmark = ui.MustParseSVG(assets.Wordmark)
 // Parse once and leave rasterization at the current scale to MyGo.
 var glyphs = func() map[string]*ui.SVG {
 	paths := map[string]string{
+		"share":           "m8 7 4-4 4 4M12 3v13M7 10H5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-2",
 		"lightning":       "m13 2-9 12h7l-1 8 10-12h-7l1-8Z",
 		"check":           "m5 12 4 4L19 6",
 		"copy":            "M9 9h12v12H9ZM15 9V3H3v12h6",

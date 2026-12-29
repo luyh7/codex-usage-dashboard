@@ -114,6 +114,7 @@ func (c *screen) restore(raw string) {
 		return
 	}
 	c.nav.initialized = false
+	c.sharing.Set(nil)
 	c.dates.Set(false)
 	c.filters.Set(false)
 	c.showModels.Set(false)

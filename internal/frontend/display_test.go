@@ -23,6 +23,34 @@ func TestDisplayBuckets(t *testing.T) {
 		}
 	}
 }
+func TestToolbarRangeLabel(t *testing.T) {
+	today := parseDay("2026-12-29")
+	c := &screen{lang: ui.NewSignal("zh")}
+	for _, tc := range []struct{ start, end, zh, en string }{
+		{"2026-01-01", "2026-12-29", "2026年", "2026"},
+		{"2026-12-01", "2026-12-29", "2026年12月", "December 2026"},
+		{"2026-10-01", "2026-12-29", "2026年10月至12月", "October – December 2026"},
+		{"2005-01-01", "2026-12-29", "2005年至2026年", "2005 – 2026"},
+		{"2025-01-01", "2025-12-31", "2025年", "2025"},
+		{"2025-12-01", "2026-01-31", "2025年12月至2026年1月", "December 2025 – January 2026"},
+		{"2024-02-01", "2024-02-29", "2024年2月", "February 2024"},
+		{"2024-02-01", "2024-02-28", "2024年2月1日至28日", "Feb 1–28, 2024"},
+		{"2026-01-01", "2026-12-28", "2026年1月1日至12月28日", "Jan 1 – Dec 28, 2026"},
+		{"2026-11-01", "2026-11-08", "2026年11月1日至8日", "Nov 1–8, 2026"},
+		{"2026-11-08", "2026-11-08", "2026年11月8日", "Nov 8, 2026"},
+		{"2026-10-29", "2026-11-08", "2026年10月29日至11月8日", "Oct 29 – Nov 8, 2026"},
+		{"2025-11-01", "2026-11-08", "2025年11月1日至2026年11月8日", "Nov 1, 2025 – Nov 8, 2026"},
+	} {
+		p := Period{Key: "custom", Start: tc.start, End: tc.end}
+		for lang, want := range map[string]string{"zh": tc.zh, "en": tc.en} {
+			c.lang.Set(lang)
+			if got := c.rangeLabel(p, today); got != want {
+				t.Errorf("%s %+v: got %q, want %q", lang, p, got, want)
+			}
+		}
+	}
+}
+
 func TestCalendarPresets(t *testing.T) {
 	for _, tc := range []struct{ date, key, start, end string }{
 		{"2024/02/07", "month", "2024/02/01", "2024/02/07"},

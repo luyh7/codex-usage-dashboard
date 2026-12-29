@@ -73,6 +73,7 @@ type screen struct {
 	detail                           *ui.Signal[*Inspection]
 	pendingImport                    []byte
 	confirmImport                    *ui.Signal[bool]
+	sharing                          *ui.Signal[*shareCard]
 	settings, filters, dates         *ui.Signal[bool]
 	lang, status, mode, period, sort *ui.Signal[string]
 	ascending                        *ui.Signal[bool]
@@ -120,6 +121,7 @@ func start(parent context.Context, base, params, dir string) *screen {
 	})
 	c.models = ui.NewSignalFunc([]string(nil), sameModels)
 	c.startup = ui.NewSignal(true)
+	c.sharing = ui.NewSignal[*shareCard](nil)
 	c.motion.init(c.showModels)
 	c.updateControls = c.desktopUpdates()
 	c.layout()
@@ -173,10 +175,10 @@ func (c *screen) request(ctx context.Context, path string, body []byte, out any)
 func (c *screen) reload(delay bool) {
 	c.prepareModelOptions()
 	c.offset.Set(0)
+	c.token = ""
 	c.draftFilter.Set(c.draftFilter.Peek() + 1)
 	c.stopDetail()
 	c.stopProjects()
-	c.token = ""
 	replace := delay && time.Since(c.nav.lastSearch) < time.Second
 	if delay {
 		c.nav.lastSearch = time.Now()

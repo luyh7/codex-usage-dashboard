@@ -162,6 +162,7 @@ func (c *screen) layout() {
 		})
 	})
 	c.dialogs()
+	ui.DialogFor(c.sharing, c.shareDialog)
 }
 func (c *screen) loadingDashboard(m viewport, space int) {
 	// Match the metric grid so the list stays in place when the first page arrives.
@@ -336,7 +337,11 @@ func (c *screen) toolbar(m viewport) {
 		}
 	}
 	if m.stacked {
-		logo()
+		ui.Row().Style(s.Align(s.Center), s.NoShrink(true)).Children(func() {
+			logo()
+			spacer()
+			c.shareButton()
+		})
 		ui.Box().Style(s.Height(12), s.NoShrink(true))
 	}
 	h := 50
@@ -356,7 +361,11 @@ func (c *screen) toolbar(m viewport) {
 		}
 		search.Children(func() {
 			icon("search", 19, faded)
-			input := ui.TextInput(c.search).Placeholder(w("搜索项目或会话", "Search projects or sessions")).Label(w("搜索", "Search")).Style(flex, s.FontSize(13), s.Height(34), s.Padding(0, 3), s.Background(s.Transparent), s.BorderWidth(0))
+			placeholder := w("搜索项目或会话", "Search projects or sessions")
+			if !m.stacked && !m.dual {
+				placeholder = w("搜索", "Search")
+			}
+			input := ui.TextInput(c.search).Placeholder(placeholder).Label(w("搜索", "Search")).Style(flex, s.FontSize(13), s.Height(34), s.Padding(0, 3), s.Background(s.Transparent), s.BorderWidth(0))
 			ui.Show(func() bool { return c.search.Get() != "" }, func() {
 				iconButton("close", w("清除搜索", "Clear search"), 24, func() { c.search.Set(""); input.Focus() })
 			})
@@ -394,6 +403,9 @@ func (c *screen) toolbar(m viewport) {
 		if !m.phone {
 			spacer()
 			c.periodButtons(m)
+			if !m.stacked {
+				c.shareButton()
+			}
 		}
 	})
 	if m.phone {
@@ -405,7 +417,7 @@ func (c *screen) toolbar(m viewport) {
 func iconButton(key, label string, size int, click func()) ui.Element {
 	return hintFor(ui.Button("").Label(label), label).Style(control, s.Height(size), s.Width(size), s.Padding(0), s.Justify(s.Center)).OnClick(click).Children(func() { icon(key, 16, faded) })
 }
-func (c *screen) rangeLabel(p Period) string {
+func (c *screen) rangeLabel(p Period, today time.Time) string {
 	if p.Key == "all" {
 		return c.word("全部", "All")
 	}
@@ -414,14 +426,16 @@ func (c *screen) rangeLabel(p Period) string {
 	if e != nil || err != nil {
 		return c.word("日期范围", "Date range")
 	}
-	if c.lang.Peek() == "en" {
-		return dayText(a) + " – " + dayText(b)
+	en := c.lang.Peek() == "en"
+	label := calendarPeriodText(p.Key, a, b, today, en)
+	if label == "" {
+		label = dateRangeText(a, b, en)
 	}
-	first, last := c.word("2006年1月2日", "Jan 2, 2006"), c.word("1月2日", "Jan 2")
-	if a.Year() != b.Year() {
-		last = first
+	if !en {
+		// Keep the toolbar's compact Chinese typography on narrow screens.
+		label = strings.ReplaceAll(label, " ", "")
 	}
-	return a.Format(first) + " – " + b.Format(last)
+	return label
 }
 func (c *screen) periodButtons(m viewport) {
 	w := c.word
@@ -473,13 +487,17 @@ func (c *screen) periodButtons(m viewport) {
 		if m.phone {
 			style = s.Of(style, flex, s.Padding(0, 8), s.Gap(6))
 		} else if !m.full {
-			style = s.Of(style, s.Width(260))
+			style = s.Of(style, s.Width(260), s.Padding(0, 8), s.Gap(6))
 		}
-		calendar := ui.Button("").Label(w("选择日期范围", "Choose date range")).Style(style).OnClick(func() { c.dates.Set(!c.dates.Peek()) }).Children(func() {
-			icon("calendar", 18, ink)
-			ui.Text(func() string { return c.rangeLabel(c.rangeInfo.Get()) }).Style(flex, s.SingleLine(true), s.FontSize(12)).TooltipTruncated()
-			icon("down", 15, faded)
+		ui.DynamicOn(c.rangeInfo.Get, func(period Period) {
+			label := c.rangeLabel(period, c.calendarToday())
+			calendar := ui.Button("").Label(w("选择日期范围", "Choose date range")).Style(style).OnClick(func() { c.dates.Set(!c.dates.Peek()) }).Children(func() {
+				icon("calendar", 18, ink)
+				ui.Text(label).Style(flex, s.SingleLine(true), s.FontSize(12))
+				icon("down", 15, faded)
+			})
+			hintIfTruncated(calendar, label)
+			c.calendarBox(calendar, m.phone)
 		})
-		c.calendarBox(calendar, m.phone)
 	})
 }

@@ -132,6 +132,78 @@ func dayText(t time.Time) string {
 	}
 	return t.Format("2006/01/02")
 }
+
+// The picker clips the current month and year to today. Keep the same
+// calendar units in the toolbar and share card, even for manually entered dates.
+// An empty result means the range needs individual days.
+func calendarPeriodText(key string, start, end, today time.Time, en bool) string {
+	year, month, sep := "2006 年", "2006 年 1 月", "至 "
+	if en {
+		year, month, sep = "2006", "January 2006", " – "
+	}
+	switch key {
+	case "month":
+		return start.Format(month)
+	case "custom", "", "all":
+		// A rolling preset can also happen to start on the first.
+	default:
+		return ""
+	}
+
+	next := end.AddDate(0, 0, 1)
+	throughToday := end == today && start.Before(today)
+	if key == "all" || start.YearDay() == 1 && (next.YearDay() == 1 || throughToday && start.Before(monthStart(end))) {
+		if start.Year() == end.Year() {
+			return start.Format(year)
+		}
+		return start.Format(year) + sep + end.Format(year)
+	}
+	if start.Day() != 1 || (next.Day() != 1 && !throughToday) {
+		return ""
+	}
+	if start == monthStart(end) {
+		return start.Format(month)
+	}
+	if start.Year() != end.Year() {
+		return start.Format(month) + sep + end.Format(month)
+	}
+	if en {
+		return start.Format("January") + sep + end.Format(month)
+	}
+	return start.Format(month) + sep + end.Format("1 月")
+}
+
+// Display a shared year and month only once. Editable date fields still use
+// dayText so each endpoint remains a complete date.
+func dateRangeText(start, end time.Time, en bool) string {
+	sameYear := start.Year() == end.Year()
+	sameMonth := sameYear && start.Month() == end.Month()
+	if en {
+		const full = "Jan 2, 2006"
+		switch {
+		case start == end:
+			return start.Format(full)
+		case sameMonth:
+			return start.Format("Jan 2") + "–" + end.Format("2, 2006")
+		case sameYear:
+			return start.Format("Jan 2") + " – " + end.Format(full)
+		default:
+			return start.Format(full) + " – " + end.Format(full)
+		}
+	}
+	const full = "2006 年 1 月 2 日"
+	last := full
+	switch {
+	case start == end:
+		return start.Format(full)
+	case sameMonth:
+		last = "2 日"
+	case sameYear:
+		last = "1 月 2 日"
+	}
+	return start.Format(full) + "至 " + end.Format(last)
+}
+
 func orderedDays(a, b time.Time) (time.Time, time.Time) {
 	if a.After(b) {
 		return b, a
@@ -190,13 +262,17 @@ func monthWeeks(start time.Time) int {
 	count := start.AddDate(0, 1, -1).Day()
 	return (offset + count + 6) / 7
 }
-func (c *screen) newCalendarPicker() *calendarPicker {
-	w := c.word
+func (c *screen) calendarToday() time.Time {
 	loc, err := time.LoadLocation(c.preferences.Zone)
 	if err != nil {
 		loc = time.Local
 	}
-	today := parseDay(time.Now().In(loc).Format(time.DateOnly))
+	return parseDay(time.Now().In(loc).Format(time.DateOnly))
+}
+
+func (c *screen) newCalendarPicker() *calendarPicker {
+	w := c.word
+	today := c.calendarToday()
 	period := c.rangeInfo.Peek()
 	from, to := parseDay(period.Start), parseDay(period.End)
 	if period.Key == "" {
