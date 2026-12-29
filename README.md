@@ -74,7 +74,7 @@ See the [usage guide](docs/usage.md) for the installation path, [desktop guide](
 Select **Share** in the top right to save the filtered totals as a PNG or copy the image. Turn off **Show cost** to show output tokens instead. The card is generated locally and includes only the time period and totals.
 
 <p align="center">
-  <img src="assets/readme/share.png" alt="Pixel-art night sky card with demo data from the last 7 days showing 12.84M tokens, $10.07 in estimated costs, 10 sessions, and an 89.5% cache hit rate." width="800">
+  <img src="assets/readme/share.png" alt="Pixel-art night sky card with demo data from the last 7 days showing 12.84M tokens, $21.21 in estimated costs, 10 sessions, and an 89.5% cache hit rate." width="800">
 </p>
 
 ## Local by design
