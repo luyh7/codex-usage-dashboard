@@ -69,6 +69,14 @@ See the [usage guide](docs/usage.md) for the installation path, [desktop guide](
 | **Bring devices together** | Specify accessible Windows and WSL paths with repeated `--codex-home` flags or import snapshots from another device. |
 | **Read it your way** | English and Chinese, flexible date ranges, and a saved display timezone. |
 
+### Share your usage
+
+Select **Share** in the top right to save the filtered totals as a PNG or copy the image. Turn off **Show cost** to show output tokens instead. The card is generated locally and includes only the time period and totals.
+
+<p align="center">
+  <img src="assets/readme/share.png" alt="Pixel-art night sky card with demo data from the last 7 days showing 12.84M tokens, $10.07 in estimated costs, 10 sessions, and an 89.5% cache hit rate." width="800">
+</p>
+
 ## Local by design
 
 Your Codex logs stay on your machine. The dashboard reads them without modifying them, requires no API key, and defaults to `127.0.0.1`.

@@ -69,6 +69,14 @@ node bin/install.js --offline --runtime-manifest dist/release/manifest.json
 | **汇总不同设备的数据** | 可多次使用 `--codex-home` 指定能访问的 Windows 和 WSL 目录，也可手动导入其他设备的快照。 |
 | **按自己的习惯查看** | 支持中英文、灵活的日期范围和持久化的显示时区设置。 |
 
+### 分享用量
+
+点击主页右上角的「分享」，把当前筛选结果保存为 PNG，或直接复制图片。取消勾选「显示费用」后，图片会改为显示输出 Token 数。图片在本机生成，只包含时段和汇总数据。
+
+<p align="center">
+  <img src="assets/readme/share-zh.png" alt="像素夜景分享图，示例数据为近 7 天使用 12.84M Token，估算费用 10.07 美元，共 10 个会话，缓存命中率 89.5%。" width="800">
+</p>
+
 ## 数据留在本地
 
 面板只读取 Codex 日志，不修改原始日志，也不自动上传日志。无需 API Key，默认通过 `127.0.0.1` 提供服务。
